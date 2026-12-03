@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/banner.png" alt="FanCoils Hub: smart fan coils without needing a smart home" width="100%">
+</p>
+
 # FanCoils Hub
 
 **Step right up, step right up! Come and see the smallest thermostat in the whole fairground!**

@@ -68,6 +68,7 @@ The tools use serial port `COM4` by default. Set the environment variable `CYD_P
 | `cyd.py` | `pyserial` | Screenshots and taps over serial: `python tools/cyd.py reset wait 3 shot home.png` |
 | `mirror.py` | `pyserial`, `numpy`, `Pillow`, Tk | Live screen on the PC; mouse clicks become touches. Holds the port, so `cyd.py` cannot run at the same time |
 | `make_splash.py` | `Pillow` | Builds `src/splash_logo.h` from `logo_light.png` |
+| `make_banner.py` | `Pillow`, two Windows fonts | Draws the README banner, `docs/images/banner.png` |
 | `bake_palette.py` | `pyserial` | Reads the palettes stored on the device and bakes them into `src/ui.cpp` as defaults |
 | `icons.js`, `icons.json` | | SVG path data for the icons used in the UI |
 | `fontsrc/` | Node.js | Font sources, see below |
