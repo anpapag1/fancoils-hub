@@ -1,46 +1,82 @@
-<p align="center">
-  <img src="docs/images/banner.png" alt="FanCoils Hub: smart fan coils without needing a smart home" width="100%">
-</p>
+# FanCoils Hub — Smart fan coils without a smart home
 
-# FanCoils Hub
-
-**Step right up, step right up! Come and see the smallest thermostat in the whole fairground!**
-
-Here is the story, folks. One house, two fan coils, and one man with a daily routine: wake up, walk to the living room,
-switch the fan coil on, walk to the bedroom, switch that one on. Tomorrow, do it all again. And at night? The bedroom fan coil
-never turns itself off, and the man underneath it slowly becomes a very small sauna. The whole thing felt clumsy, and clumsy is
-no way to run a house.
-
-I already had Home Assistant. I already had a spare touch screen. What I wanted was something that would *stay*: a controller on
-the wall that does its job for years.
-
-And here is the part that matters. The house won't always be mine, and the next owners may never have heard of Home Assistant.
-So the hub does its own thinking: thermostat, weekly schedules, Eco mode and an automatic fan speed, all on a 320x240 touch screen
-with an ESP32 behind it. Each fan coil gets a small ESP32 node that reports the room temperature over encrypted ESP-NOW and takes
-orders from the hub. Home Assistant is welcome as a guest, and every fan coil shows up in it as a proper climate device, but if it
-ever leaves the building, the show goes on. Smart fan coils without needing a smart home.
-
-Admission is free. No cloud, no app. Soldering iron: bring your own.
-
-Fair warning from the ticket booth: the show is still in rehearsal. The hub is finished; the nodes still pretend to read a
-temperature and don't click real relays yet (see [Status](#status)).
-
-Built with a friend: I worked on this with Claude, and treated it less like a tool and more like a colleague at the next desk.
+![PlatformIO](https://img.shields.io/badge/PlatformIO-ESP32-F5822A?style=flat&logo=platformio&logoColor=white)
+![Arduino core](https://img.shields.io/badge/Arduino_core-2.0.x-00979D?style=flat&logo=arduino&logoColor=white)
+![LVGL](https://img.shields.io/badge/LVGL-9.2-343839?style=flat)
+![Home Assistant](https://img.shields.io/badge/Home_Assistant-MQTT-18BCF2?style=flat&logo=homeassistant&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-purple?style=flat)
+![Status](https://img.shields.io/badge/Status-Prototype-E85F2B?style=flat)
 
 ---
 
-## In plain words
+Every morning it was the same walk. Get up, go to the living room, switch the fan coil on, go to the bedroom, switch that one on,
+and do the same again tomorrow. Nights were worse: the bedroom fan coil never turned itself off, and I would wake up sweating under
+a unit that had been running for hours. None of it was a real problem, just a clumsy one, and clumsy things are the ones that
+wear you down.
 
-A wall controller for fan coil units. The hub is an ESP32-2432S028 ("Cheap Yellow Display", CYD): a 320x240 touch screen
-with an ESP32 on the back. Each fan coil gets a small ESP32 node that reports the room temperature and switches the unit's
-fan and valves. The hub runs the thermostat, the schedules and the touch UI. It talks to the nodes over encrypted ESP-NOW
-and to Home Assistant over MQTT.
+I already ran Home Assistant and I had a touch screen lying around, so the obvious fix was a dashboard. But the house will not
+always be mine, and the next owners may never have heard of Home Assistant. A control system that stops working without a smart
+home is a poor thing to leave behind in a wall. I wanted something that stays: it does its job on its own, and Home Assistant is a
+bonus when it is there.
 
-<p>
-  <img src="docs/images/home-light.png" alt="Home screen, light theme" width="31%">
-  <img src="docs/images/home-dark.png" alt="Home screen, dark theme" width="31%">
-  <img src="docs/images/detail-light.png" alt="Detail screen" width="31%">
-</p>
+---
+
+## Overview
+
+FanCoils Hub is a wall controller for fan coil units. The hub is an ESP32-2432S028 ("Cheap Yellow Display", CYD): a 320x240 touch
+screen with an ESP32 on the back. It runs the thermostat, the schedules and the touch UI. Each fan coil gets a small ESP32 node
+that reports the room temperature and switches the unit's fan and valves. Hub and nodes talk over encrypted ESP-NOW, so the nodes
+need no Wi-Fi of their own.
+
+Everything that matters runs on the hub. There is no cloud, no app and no account. Home Assistant connects over MQTT and every fan
+coil shows up there as a normal `climate` device, but the thermostat does not depend on it. The hub has two fan coil slots
+(`N_FC` in `src/model.h`); the limit is that constant and the two-card layout of the Home screen.
+
+> **Note on the nodes:** this is a working prototype. The hub firmware is complete and has run against a real Home Assistant with
+> two Lolin32 Lite boards as nodes. The node firmware does not read a real sensor or switch real relays yet: the temperature comes
+> from a simulated room and the outputs are only logged. See [Status](#status).
+
+---
+
+## Features
+
+**Thermostat:** heat, cool, fan only and auto for each fan coil, with 0.5 °C hysteresis and an automatic fan speed that follows the
+distance to the target.
+
+**Schedules:** four weekly schedules per fan coil, each turning it on in heat mode or off at a set time on chosen days.
+
+**Eco mode:** caps the heating setpoint and the fan speed per fan coil.
+
+**External temperature:** use any Home Assistant sensor as the room temperature through a blueprint. If the value stops arriving,
+the hub goes back to the node's own sensor after 3 minutes.
+
+**Home Assistant:** MQTT discovery creates a device per fan coil with mode, fan speed, target and signal strength, plus a dark mode
+switch and the board's RGB LED as a light.
+
+**Fail-safe:** a node that gets no command for 30 seconds switches all its outputs off and searches for the hub again.
+
+**Display:** light and dark theme, brightness, automatic dimming and backlight off, and a boot logo that follows the theme.
+
+**Over the air:** the hub updates its own firmware over Wi-Fi, with a progress bar on the screen.
+
+---
+
+## Screenshots
+
+| Home | Home, dark | Detail |
+|---|---|---|
+| ![Home](docs/images/home-light.png) | ![Home, dark](docs/images/home-dark.png) | ![Detail](docs/images/detail-light.png) |
+
+| Fan coils | More | Settings |
+|---|---|---|
+| ![Fan coils](docs/images/fancoils-light.png) | ![More](docs/images/more-light.png) | ![Settings](docs/images/settings-light.png) |
+
+*In the More screenshot, Schedule and Eco mode are greyed out because Local automations is switched off. The screenshots come from
+a real hub, taken with `tools/cyd.py`.*
+
+---
+
+## How it works
 
 ```mermaid
 flowchart TB
@@ -52,42 +88,47 @@ flowchart TB
   N2 -->|"relays (not wired yet)"| F2["Fan coil 2"]
 ```
 
-The hub has two fan coil slots (`N_FC` in `src/model.h`). The two-slot limit comes from the screen layout, not from the radio.
+The thermostat runs on the hub once a second for each fan coil. It compares the temperature in use with the target, applies the
+hysteresis and Eco limits, and decides what the unit should do: idle, heat, cool or fan, at a given speed. That decision goes to
+the node as a command.
+
+The node sends its state every 10 seconds and the hub answers each report with a command. A new node is paired from the hub's
+screen: the node broadcasts on every Wi-Fi channel, the hub finds it, and pressing Add sends a random 16-byte key. From then on
+every frame is encrypted. Because the hub sits on the router's Wi-Fi channel, a node that loses it searches the channels until it
+hears the hub again, so a router channel change heals itself within about a minute.
+
+Home Assistant sees the hub through MQTT discovery. Commands from Home Assistant are queued and applied on the main loop, so the
+screen and the radio are only ever touched from one place. The [protocol](docs/protocol.md) and [Home Assistant](docs/home-assistant.md)
+guides have the details.
+
+---
 
 ## Status
 
 This is a working prototype, not a finished product.
 
 - The hub firmware is complete and has run against a real Home Assistant with two Lolin32 Lite boards as nodes.
-- The node firmware **does not read a real sensor and does not switch relays yet**. The temperature comes from a simulated
-  room (`SIM_SENSOR 1`) and the outputs are only logged (`DRIVE_OUTPUTS 0`). Wiring a sensor and relays to a real fan coil
-  is the main open job; see [docs/hardware.md](docs/hardware.md).
+- The node firmware **does not read a real sensor and does not switch relays yet**. The temperature comes from a simulated room
+  (`SIM_SENSOR 1`) and the outputs are only logged (`DRIVE_OUTPUTS 0`). Wiring a sensor and relays to a real fan coil is the main
+  open job; see [docs/hardware.md](docs/hardware.md).
 - It has been tested on one CYD board (ILI9341 panel, see the note on board variants in the hardware guide).
 
-## What the hub does
+---
 
-- Thermostat per fan coil: heat, cool, fan only and auto, with 0.5 °C hysteresis and an automatic fan speed that follows the
-  distance to the setpoint.
-- Weekly schedules (four per fan coil) and an Eco mode that caps the heating setpoint and the fan speed.
-- Room temperature from the node, or from any Home Assistant sensor you choose. If the Home Assistant value stops arriving,
-  the hub falls back to the node's own sensor after 3 minutes.
-- Home Assistant integration through MQTT discovery: a `climate` entity per fan coil, signal strength, a dark mode switch,
-  and the board's RGB LED as a `light`.
-- Fail-safe: a node that gets no command for 30 seconds switches all its outputs off and searches for the hub again.
-- Light and dark theme, brightness control, automatic dimming and backlight off, a boot logo in the active theme.
-- Over-the-air firmware updates for the hub.
+## Quick start
 
-## Screens
+```
+git clone https://github.com/anpapag1/fancoils-hub.git
+cd fancoils-hub
+cp platformio_local.ini.example platformio_local.ini    # then edit: OTA password and ESP-NOW key
+pio run -e cyd -t upload                                # hub, over USB
+pio run -d node -e lolin32_lite -t upload               # node
+```
 
-<p>
-  <img src="docs/images/fancoils-light.png" alt="Fan coils list" width="31%">
-  <img src="docs/images/more-light.png" alt="More options for a fan coil" width="31%">
-  <img src="docs/images/settings-light.png" alt="Settings" width="31%">
-</p>
+Then pair the node on the hub (Settings > Fan coils > Pair new fancoil) and enter the MQTT broker in Settings > Home Assistant.
+[docs/setup.md](docs/setup.md) has every step with the details.
 
-Left to right: the paired fan coils (Settings > Fan coils), the per-fan-coil options (More), and Settings. In the More
-screenshot, Schedule and Eco mode are greyed out because Local automations is switched off. The screenshots come from a real hub,
-taken with `tools/cyd.py`.
+---
 
 ## Documentation
 
@@ -100,6 +141,8 @@ taken with `tools/cyd.py`.
 | [docs/protocol.md](docs/protocol.md) | The ESP-NOW protocol between hub and nodes |
 | [docs/development.md](docs/development.md) | Source layout, serial commands, tools, fonts, splash logo, OTA internals |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Common problems and what to check |
+
+---
 
 ## Repository layout
 
@@ -114,18 +157,58 @@ taken with `tools/cyd.py`.
 | `docs/` | Guides |
 | `probes/` | Hardware probe sketch used to check the CYD pins (display, touch, LED, light sensor) |
 
-## Quick start
+---
 
-```
-git clone https://github.com/anpapag1/fancoils-hub.git
-cd fancoils-hub
-cp platformio_local.ini.example platformio_local.ini    # then edit: OTA password and ESP-NOW key
-pio run -e cyd -t upload                                # hub, over USB
-pio run -d node -e lolin32_lite -t upload               # node
-```
+## Tech stack
 
-Then pair the node on the hub (Settings > Fan coils > Pair new fancoil) and enter the MQTT broker in
-Settings > Home Assistant. [docs/setup.md](docs/setup.md) has every step with the details.
+| Library | Role |
+|---|---|
+| PlatformIO, `espressif32@6.9.0` | Build system, pinned to Arduino core 2.0.x |
+| Arduino core for ESP32 | Framework for the hub and the nodes |
+| LVGL 9.2.2 | UI toolkit on the hub |
+| TFT_eSPI | Display driver for the ILI9341 panel |
+| XPT2046_Touchscreen | Resistive touch controller |
+| PubSubClient | MQTT client |
+| ESP-NOW | Encrypted radio link between hub and nodes |
+| ArduinoOTA | Over-the-air updates of the hub |
+| Roboto, Material Icons Round | Fonts, baked into bitmap fonts with `lv_font_conv` |
+
+---
+
+## Architecture
+
+The hub keeps its state in one model of fan coils and settings, saved to the ESP32's NVS flash, so pairings and settings survive
+power cuts and firmware updates. The thermostat is plain logic with no hardware access: it reads the model and produces the
+command for each node. The UI reads the same model and writes user changes back into it.
+
+MQTT runs in its own task, so a missing or slow broker never stalls the screen. Commands that arrive from Home Assistant go into a
+small queue and are applied from `loop()`, the same place the UI and the radio run. The flash has two 1.9 MB application slots for
+over-the-air updates, and the NVS area keeps its address across them.
+
+The node firmware is small on purpose. Everything that depends on the actual fan coil lives in `node_config.h` and one function,
+`applyOutputs()`, so supporting a different unit (a two-pipe model, a single changeover valve, a 0 to 10 V fan) means changing the
+outputs and nothing in the radio protocol.
+
+---
+
+## Future ideas
+
+- **Real sensor and relays:** a temperature sensor driver (DS18B20 or SHT31) and the relay wiring on the node, with minimum on and
+  off times if the fan coil needs them.
+- **Node updates over the air:** the hub can update itself, the nodes cannot yet.
+- **More than two fan coils:** raise `N_FC` and give the Home screen a layout for more cards.
+- **Wiring guide and print notes:** a diagram for the node and settings for the wall case.
+
+---
+
+## About
+
+I built FanCoils Hub because the options I found either needed a cloud account or needed a whole smart home to stand on. This is a
+small tool for one job: keep the fan coils at the right temperature and turn them off at night, whoever lives in the house. If it
+saves you the morning walk around the house, it worked.
+
+I built it together with Claude, and used it the way you would use a friend who happens to be good at firmware: to think out loud
+with, and to write the boring parts.
 
 ## License
 
