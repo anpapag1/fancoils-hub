@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/banner.png" alt="FanCoils Hub" width="100%">
+</p>
+
 # FanCoils Hub — Smart fan coils without a smart home
 
 ![PlatformIO](https://img.shields.io/badge/PlatformIO-ESP32-F5822A?style=flat&logo=platformio&logoColor=white)
