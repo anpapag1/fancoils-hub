@@ -12,13 +12,13 @@ and to Home Assistant over MQTT.
 </p>
 
 ```mermaid
-flowchart LR
-  S["Any Home Assistant<br/>temperature sensor"] -. blueprint .-> HA
-  HA["Home Assistant<br/>and MQTT broker"] <-->|"MQTT over Wi-Fi"| HUB["Hub (CYD)<br/>touch UI, thermostat,<br/>schedules, NTP clock"]
+flowchart TB
+  S["Any Home Assistant temperature sensor"] -. blueprint .-> HA
+  HA["Home Assistant and MQTT broker"] <-->|"MQTT over Wi-Fi"| HUB["Hub (CYD): touch UI, thermostat, schedules, NTP clock"]
   HUB <-->|"ESP-NOW, encrypted"| N1["Node 1"]
   HUB <-->|"ESP-NOW, encrypted"| N2["Node 2"]
-  N1 -->|"fan speeds, valves<br/>(relays not wired yet)"| F1["Fan coil 1"]
-  N2 -->|"fan speeds, valves<br/>(relays not wired yet)"| F2["Fan coil 2"]
+  N1 -->|"relays (not wired yet)"| F1["Fan coil 1"]
+  N2 -->|"relays (not wired yet)"| F2["Fan coil 2"]
 ```
 
 The hub has two fan coil slots (`N_FC` in `src/model.h`). The two-slot limit comes from the screen layout, not from the radio.
