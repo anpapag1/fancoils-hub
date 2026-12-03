@@ -26,6 +26,26 @@ Relay bits in `STATE.relays`: fan low (bit 0), fan medium (1), fan high (2), hea
 
 ## Pairing
 
+```mermaid
+sequenceDiagram
+  participant N as Node (pairing mode)
+  participant H as Hub (Pair new fancoil screen)
+  actor U as User
+  loop channels 1 to 13
+    N->>H: HELLO (broadcast)
+  end
+  H->>N: PAIR_SEEN (the hub's channel)
+  Note over N: stops hopping
+  H-->>U: "fancoil-XXXX found"
+  U->>H: presses Add
+  H->>N: PAIR_ACCEPT (16-byte link key, in clear)
+  Note over H,N: every later frame is encrypted with that key
+  loop every 10 s
+    N->>H: STATE
+    H->>N: CMD
+  end
+```
+
 1. The node, in pairing mode, sends HELLO as a broadcast on every channel from 1 to 13 in turn.
 2. The hub, on its Pair new fancoil screen, answers a HELLO with PAIR_SEEN, naming its own channel. The node stays on that channel
    and the hub shows "fancoil-XXXX found".

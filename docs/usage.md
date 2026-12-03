@@ -2,6 +2,13 @@
 
 ## Screens
 
+<p>
+  <img src="images/home-light.png" alt="Home" width="23%">
+  <img src="images/detail-light.png" alt="Detail" width="23%">
+  <img src="images/more-light.png" alt="More" width="23%">
+  <img src="images/display-light.png" alt="Display" width="23%">
+</p>
+
 - **Home**: one card per fan coil with the name, the temperature, the target, a power button and a fan speed button. An
   unpaired slot shows an outline with a hint, a node that stopped answering shows "Offline".
 - **Detail** (tap a card): temperature, target, mode (heat, cool, fan, auto), fan speed (auto, low, medium, high). Tap the name

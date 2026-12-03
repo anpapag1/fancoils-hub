@@ -5,10 +5,20 @@ with an ESP32 on the back. Each fan coil gets a small ESP32 node that reports th
 fan and valves. The hub runs the thermostat, the schedules and the touch UI. It talks to the nodes over encrypted ESP-NOW
 and to Home Assistant over MQTT.
 
-```
- Home Assistant  <--MQTT-->  hub (CYD)  <--ESP-NOW, encrypted-->  node: fan coil 1
-   (Mosquitto)                  |                             \-->  node: fan coil 2
-                        touch UI, Wi-Fi, NTP
+<p>
+  <img src="docs/images/home-light.png" alt="Home screen, light theme" width="31%">
+  <img src="docs/images/home-dark.png" alt="Home screen, dark theme" width="31%">
+  <img src="docs/images/detail-light.png" alt="Detail screen" width="31%">
+</p>
+
+```mermaid
+flowchart LR
+  S["Any Home Assistant<br/>temperature sensor"] -. blueprint .-> HA
+  HA["Home Assistant<br/>and MQTT broker"] <-->|"MQTT over Wi-Fi"| HUB["Hub (CYD)<br/>touch UI, thermostat,<br/>schedules, NTP clock"]
+  HUB <-->|"ESP-NOW, encrypted"| N1["Node 1"]
+  HUB <-->|"ESP-NOW, encrypted"| N2["Node 2"]
+  N1 -->|"fan speeds, valves<br/>(relays not wired yet)"| F1["Fan coil 1"]
+  N2 -->|"fan speeds, valves<br/>(relays not wired yet)"| F2["Fan coil 2"]
 ```
 
 The hub has two fan coil slots (`N_FC` in `src/model.h`). The two-slot limit comes from the screen layout, not from the radio.
@@ -35,6 +45,18 @@ This is a working prototype, not a finished product.
 - Fail-safe: a node that gets no command for 30 seconds switches all its outputs off and searches for the hub again.
 - Light and dark theme, brightness control, automatic dimming and backlight off, a boot logo in the active theme.
 - Over-the-air firmware updates for the hub.
+
+## Screens
+
+<p>
+  <img src="docs/images/fancoils-light.png" alt="Fan coils list" width="31%">
+  <img src="docs/images/more-light.png" alt="More options for a fan coil" width="31%">
+  <img src="docs/images/settings-light.png" alt="Settings" width="31%">
+</p>
+
+Left to right: the paired fan coils (Settings > Fan coils), the per-fan-coil options (More), and Settings. In the More
+screenshot, Schedule and Eco mode are greyed out because Local automations is switched off. The screenshots come from a real hub,
+taken with `tools/cyd.py`.
 
 ## Documentation
 
