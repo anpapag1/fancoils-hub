@@ -1,5 +1,32 @@
 # FanCoils Hub
 
+**Step right up, step right up! Come and see the smallest thermostat in the whole fairground!**
+
+Here is the story, folks. One house, two fan coils, and one man with a daily routine: wake up, walk to the living room,
+switch the fan coil on, walk to the bedroom, switch that one on. Tomorrow, do it all again. And at night? The bedroom fan coil
+never turns itself off, and the man underneath it slowly becomes a very small sauna. The whole thing felt clumsy, and clumsy is
+no way to run a house.
+
+I already had Home Assistant. I already had a spare touch screen. What I wanted was something that would *stay*: a controller on
+the wall that does its job for years.
+
+And here is the part that matters. The house won't always be mine, and the next owners may never have heard of Home Assistant.
+So the hub does its own thinking: thermostat, weekly schedules, Eco mode and an automatic fan speed, all on a 320x240 touch screen
+with an ESP32 behind it. Each fan coil gets a small ESP32 node that reports the room temperature over encrypted ESP-NOW and takes
+orders from the hub. Home Assistant is welcome as a guest, and every fan coil shows up in it as a proper climate device, but if it
+ever leaves the building, the show goes on. Smart fan coils without needing a smart home.
+
+Admission is free. No cloud, no app. Soldering iron: bring your own.
+
+Fair warning from the ticket booth: the show is still in rehearsal. The hub is finished; the nodes still pretend to read a
+temperature and don't click real relays yet (see [Status](#status)).
+
+Built with a friend: I worked on this with Claude, and treated it less like a tool and more like a colleague at the next desk.
+
+---
+
+## In plain words
+
 A wall controller for fan coil units. The hub is an ESP32-2432S028 ("Cheap Yellow Display", CYD): a 320x240 touch screen
 with an ESP32 on the back. Each fan coil gets a small ESP32 node that reports the room temperature and switches the unit's
 fan and valves. The hub runs the thermostat, the schedules and the touch UI. It talks to the nodes over encrypted ESP-NOW
