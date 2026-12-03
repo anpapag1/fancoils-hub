@@ -1,0 +1,24 @@
+# build output and tooling
+.pio/
+**/.pio/
+.vscode/
+__pycache__/
+*.pyc
+
+# secrets: copy platformio_local.ini.example to platformio_local.ini
+platformio_local.ini
+
+# the original CYD flash dump is vendor firmware and may hold the previous owner's settings
+backup/
+
+# working notes and agent files
+TASK.md
+TASK-case.md
+.superpowers/
+docs/superpowers/
+.claude/
+graphify-out/
+CLAUDE.md
+
+# font tool dependencies (npm install in tools/fontsrc)
+tools/fontsrc/node_modules/

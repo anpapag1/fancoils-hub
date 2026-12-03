@@ -1,0 +1,8 @@
+; Copy this file to platformio_local.ini and set your own values. platformio_local.ini is listed in .gitignore.
+; Both the hub (platformio.ini) and the nodes (node/platformio.ini) read it.
+[secrets]
+; Password for over-the-air updates of the hub. Used when building the hub and when uploading with env cyd_ota.
+ota_password = choose-a-long-random-password
+; ESP-NOW network key: exactly 16 characters, the same for the hub and every node. Changing it later means
+; re-flashing and re-pairing all units.
+fc_pmk = 0123456789abcdef

@@ -1,0 +1,50 @@
+blueprint:
+  name: Fancoil external temperature
+  description: >
+    Sends the temperature of a Home Assistant sensor to a fancoil of the FanCoils Hub, which then uses it
+    (display, thermostat, Home Assistant) instead of the temperature measured by the node.
+    The value is sent on every change and again every minute. If it stops for 3 minutes (sensor unavailable,
+    Home Assistant down) the hub goes back to the node's own sensor by itself.
+    Create one automation per fancoil. Temperatures must be in °C.
+  domain: automation
+  input:
+    sensor:
+      name: Temperature sensor
+      description: Any temperature sensor in Home Assistant.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: temperature
+    fancoil:
+      name: Fancoil "External temperature" entity
+      description: The "External temperature" entity on the fancoil's device (Configuration section).
+      selector:
+        entity:
+          filter:
+            - integration: mqtt
+              domain: number
+              device_class: temperature
+
+mode: single
+max_exceeded: silent
+
+variables:
+  sensor_id: !input sensor
+
+trigger:
+  - platform: state
+    entity_id: !input sensor
+  - platform: time_pattern
+    minutes: "/1"
+
+condition:
+  - condition: template
+    value_template: "{{ states(sensor_id) | is_number }}"
+
+action:
+  - service: number.set_value
+    target:
+      entity_id: !input fancoil
+    data:
+      value: "{{ states(sensor_id) | float }}"

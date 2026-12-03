@@ -1,0 +1,76 @@
+// Hardware probe for the CYD (ESP32-2432S028): display, backlight, touch, RGB LED, light sensor.
+#include <Arduino.h>
+#include <SPI.h>
+#include <TFT_eSPI.h>
+#include <XPT2046_Touchscreen.h>
+
+// Touch sits on its own SPI bus (VSPI), separate from the display.
+#define TOUCH_CLK 25
+#define TOUCH_MOSI 32
+#define TOUCH_MISO 39
+#define TOUCH_CS 33
+#define TOUCH_IRQ 36
+
+#define LED_R 4
+#define LED_G 16
+#define LED_B 17
+#define LDR_PIN 34
+
+TFT_eSPI tft;
+XPT2046_Touchscreen ts(TOUCH_CS, TOUCH_IRQ);
+
+static void colorBars() {
+  const uint16_t cols[] = {TFT_RED, TFT_GREEN, TFT_BLUE, TFT_WHITE, TFT_BLACK, TFT_YELLOW};
+  const char *names[] = {"RED", "GREEN", "BLUE", "WHITE", "BLACK", "YELLOW"};
+  int w = tft.width(), h = tft.height() / 6;
+  for (int i = 0; i < 6; i++) {
+    tft.fillRect(0, i * h, w, h, cols[i]);
+    tft.setTextColor(i == 3 || i == 5 ? TFT_BLACK : TFT_WHITE, cols[i]);
+    tft.drawString(names[i], 8, i * h + h / 2 - 8, 4);
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LED_R, OUTPUT); pinMode(LED_G, OUTPUT); pinMode(LED_B, OUTPUT);
+  digitalWrite(LED_R, HIGH); digitalWrite(LED_G, HIGH); digitalWrite(LED_B, HIGH); // LED is active-low
+
+  tft.init();
+  tft.invertDisplay(true);  // colors came out inverted; false changed nothing, so flip the other way
+  tft.setRotation(1);  // landscape, 320x240
+  tft.fillScreen(TFT_BLACK);
+
+  SPI.begin(TOUCH_CLK, TOUCH_MISO, TOUCH_MOSI, TOUCH_CS);  // global SPI = VSPI; display uses HSPI
+  ts.begin();
+  ts.setRotation(1);
+
+  colorBars();
+  Serial.printf("TFT %dx%d ready\n", tft.width(), tft.height());
+  tft.setTextColor(TFT_WHITE, TFT_BLACK);
+  tft.drawString("touch to continue", 150, 8, 2);  // bars stay up until touched
+  delay(500);
+  while (!ts.touched()) delay(20);
+  while (ts.touched()) delay(20);
+  tft.fillScreen(TFT_BLACK);
+  tft.setTextColor(TFT_WHITE, TFT_BLACK);
+  tft.drawRect(0, 0, tft.width(), tft.height(), TFT_WHITE);  // edge frame: shows if full area is used
+  tft.drawString("TL", 4, 4, 2);
+  tft.drawString("BR", tft.width() - 24, tft.height() - 20, 2);
+  tft.drawString("CYD probe - touch the screen", 40, 110, 2);
+}
+
+void loop() {
+  static uint32_t lastLdr = 0;
+  if (ts.touched()) {
+    TS_Point p = ts.getPoint();
+    // Rough raw->pixel mapping for rotation 1; calibrate properly later.
+    int x = constrain(map(p.x, 200, 3800, 0, tft.width()), 0, tft.width() - 1);
+    int y = constrain(map(p.y, 240, 3800, 0, tft.height()), 0, tft.height() - 1);
+    tft.fillCircle(x, y, 4, TFT_CYAN);
+    Serial.printf("touch raw(%d,%d) z=%d -> px(%d,%d)\n", p.x, p.y, p.z, x, y);
+  }
+  if (millis() - lastLdr > 1000) {
+    lastLdr = millis();
+    Serial.printf("LDR=%d\n", analogRead(LDR_PIN));
+  }
+}
