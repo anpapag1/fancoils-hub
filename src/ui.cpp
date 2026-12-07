@@ -1338,7 +1338,7 @@ static void openSchedEditor(int idx) {
 #define CURVE_H 107
 #define CURVE_AXIS 6.0f  // the x axis runs from 0 to this many degrees
 static const int CURVE_Y[4] = {81, 60, 38, 17};  // the rows of off, low, medium and high
-static lv_obj_t *curvePlot, *curveLine, *curveDot[FAN_PTS], *curveRead, *curveBand[8];
+static lv_obj_t *curvePlot, *curveLine, *curveDot[FAN_PTS], *curveBand[8];
 static lv_point_precise_t curvePts[FAN_PTS + 2];
 static int curveSel = 0;            // the dot touched last: its values are in the readout
 static uint32_t curveHoldAt = 0;    // when the finger came down on a dot
@@ -1359,7 +1359,7 @@ static void curveShow() {
     lv_obj_set_pos(curveDot[i], curveX(f.fanX[i]) - 9, CURVE_Y[f.fanL[i]] - 9);
     lv_obj_set_style_border_width(curveDot[i], i == curveSel ? 5 : 3, 0);
   }
-  // the zones: which speed the fan runs on, how far from the setpoint. A tint behind the line, and the ranges as text under the graph
+  // the zones: which speed the fan runs on, how far from the setpoint, as a tint behind the line (darker = faster)
   struct Zone { float a, b; int sp; } zs[8];
   int nz = 0;
   for (int i = 0; i <= 60; i++) {
@@ -1369,10 +1369,6 @@ static void curveShow() {
     else if (nz < 8) zs[nz++] = {e, e, sp};
     else zs[nz - 1].b = e;
   }
-  static const char *nm[4] = {"Off", "Low", "Med", "High"};
-  char txt[160];
-  int tl = 0, lineLen = 0;
-  txt[0] = 0;
   for (int z = 0; z < 8; z++) {
     if (z >= nz) { lv_obj_add_flag(curveBand[z], LV_OBJ_FLAG_HIDDEN); continue; }
     float x1 = z + 1 < nz ? zs[z + 1].a : CURVE_AXIS;
@@ -1380,16 +1376,7 @@ static void curveShow() {
     lv_obj_set_size(curveBand[z], curveX(x1) - curveX(zs[z].a), CURVE_Y[0] - CURVE_Y[3]);
     lv_obj_set_style_bg_opa(curveBand[z], zs[z].sp == 0 ? LV_OPA_TRANSP : zs[z].sp == 1 ? LV_OPA_20 : zs[z].sp == 2 ? LV_OPA_40 : LV_OPA_60, 0);
     lv_obj_remove_flag(curveBand[z], LV_OBJ_FLAG_HIDDEN);
-    char piece[24];
-    if (zs[z].b >= CURVE_AXIS - 0.05f) snprintf(piece, sizeof piece, "%s %.1f+", nm[zs[z].sp], zs[z].a);
-    else snprintf(piece, sizeof piece, "%s %.1f-%.1f", nm[zs[z].sp], zs[z].a, zs[z].b);
-    int pl = (int)strlen(piece);
-    if (z && lineLen + 5 + pl > 44) { tl += snprintf(txt + tl, sizeof txt - tl, "\n"); lineLen = 0; }  // wrap between zones, never inside a range
-    else if (z) { tl += snprintf(txt + tl, sizeof txt - tl, "  ·  "); lineLen += 5; }
-    tl += snprintf(txt + tl, sizeof txt - tl, "%s", piece);
-    lineLen += pl;
   }
-  lv_label_set_text(curveRead, txt);
 }
 static bool curveTouch(float *d, int *lvl, lv_point_t *p) {  // where the finger is: distance on the axis and the nearest speed row
   lv_indev_t *in = lv_indev_active();
@@ -1529,10 +1516,6 @@ static void buildCurve() {
     lv_obj_add_event_cb(dot, curveDotEvent, LV_EVENT_PRESSING, (void *)(intptr_t)i);
     curveDot[i] = dot;
   }
-  curveRead = lbl(scrCurve, "", &font_t13, ON_SURF);
-  lv_obj_set_width(curveRead, LV_PCT(100));
-  lv_label_set_long_mode(curveRead, LV_LABEL_LONG_WRAP);
-  lv_obj_set_style_text_align(curveRead, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_t *cap = captionLbl(scrCurve, "Tap the graph to add a dot. Hold a dot to remove it.");
   lv_obj_set_width(cap, LV_PCT(100));
   lv_obj_set_style_text_align(cap, LV_TEXT_ALIGN_CENTER, 0);

@@ -18,10 +18,10 @@ static uint32_t rev = 0;
 
 static void key(char *k, char c, int i) { snprintf(k, 4, "%c%d", c, i); }
 
-// The fan curve. Default: three points, low at 0.5, medium at 1.5 and high at 2.5 degrees, so the fan goes to medium 1.0 and to high 2.0
-// degrees from the setpoint.
+// The fan curve. Default: three points, low at 0.5, medium at 1.0 and high at 2.0 degrees from the setpoint; the fan changes speed where
+// the line touches a speed row, so it goes to medium 1.0 and to high 2.0 degrees from the setpoint.
 static void curveDefault(Fancoil &f) {
-  const float x[3] = {0.5f, 1.5f, 2.5f};
+  const float x[3] = {0.5f, 1.0f, 2.0f};
   f.fanN = 3;
   for (int j = 0; j < FAN_PTS; j++) { f.fanX[j] = j < 3 ? x[j] : FAN_CURVE_MAX; f.fanL[j] = j < 3 ? j + 1 : 3; }
 }
