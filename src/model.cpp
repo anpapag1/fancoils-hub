@@ -84,8 +84,14 @@ static void load(int i) {
 
 static void save(int i) {
   Fancoil &f = fc[i];
-  if (f.fake) return;
   char k[4];
+  if (f.fake) {  // a fake never reaches the flash, and what it replaced must not come back as a second copy of a real one after a swap
+    uint8_t none[16] = {0};
+    key(k, 'p', i); mp.putBool(k, false);
+    key(k, 'm', i); mp.putBytes(k, none, 6);
+    key(k, 'k', i); mp.putBytes(k, none, 16);
+    return;
+  }
   key(k, 'n', i); mp.putString(k, f.name);
   key(k, 'p', i); mp.putBool(k, f.paired);
   key(k, 'm', i); mp.putBytes(k, f.mac, 6);

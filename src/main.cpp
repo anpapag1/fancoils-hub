@@ -204,6 +204,7 @@ static void runCmd(const char *c) {
     if (n <= 0) fc_unfake_all();
     else if (sl >= 0 && sl < N_FC) {
       if (n >= 2 && !strcmp(nm, "-")) { if (fc[sl].fake) fc_unpair(sl); }
+      else if (n >= 2 && !strcmp(nm, "!")) fc_unpair(sl);  // dev: forget a slot at once, without telling the node
       else fc_fake(sl, n >= 2 ? nm : "Fake");
     }
     Serial.printf("fancoils paired: %d\n", fc_paired_count());

@@ -1768,8 +1768,15 @@ static void dragEvent(lv_event_t *e) {
   }
 }
 
+static bool nodesDirty = false;  // a rebuild was held back while the list was being touched
+static bool nodesTouched() {     // a finger is down, or the list is still scrolling
+  lv_indev_t *in = lv_indev_get_next(NULL);
+  return (in && lv_indev_get_state(in) == LV_INDEV_STATE_PRESSED) || (nodeScroll && lv_obj_is_scrolling(nodeScroll));
+}
 static void refreshNodes() {
   if (dragSlot >= 0) return;  // a handle is being dragged: the rows must not be rebuilt under the finger
+  if (nodesTouched()) { nodesDirty = true; return; }  // a report must not cancel a scroll: it is rebuilt right after
+  nodesDirty = false;
   int keepY = nodeScroll ? (int)lv_obj_get_scroll_y(nodeScroll) : 0;  // reports rebuild the list often: stay where the user scrolled to
   lv_obj_clean(nodeList);
   memset(nodeRow, 0, sizeof nodeRow);
@@ -1790,7 +1797,7 @@ static void refreshNodes() {
       lv_obj_set_style_text_color(ic, C(DIS_TEXT), 0);
     }
     if (reorderMode) {
-      lv_obj_remove_flag(r, LV_OBJ_FLAG_CLICKABLE);  // no tap-to-remove while reordering
+      // no tap-to-remove while reordering: the row gets no click handler here. It stays clickable, so a finger on it still scrolls the list
       lv_obj_t *col = lv_obj_get_child(r, 1);  // the name and the id get "..." instead of running under the buttons
       for (int k = 0; k < 2; k++) {
         lv_obj_t *t = lv_obj_get_child(col, k);
@@ -2342,7 +2349,7 @@ static void modelUiTick(lv_timer_t *) {
     refreshAll();
     if (espOpen) refreshNodes();
     lastList = millis();
-  } else if (espOpen && millis() - lastList > 15000) {  // keeps "seen 5 min ago" current
+  } else if (espOpen && (nodesDirty || millis() - lastList > 15000)) {  // keeps "seen 5 min ago" current; also the rebuild held back by a touch
     refreshNodes();
     lastList = millis();
   }
