@@ -71,7 +71,9 @@ static void load(int i) {
   key(k, 'c', i); f.calOffset = constrain(mp.getFloat(k, 0.0f), -5.0f, 5.0f);
   key(k, 'k', i); f.hasKey = mp.getBytes(k, f.key, 16) == 16;
   if (!f.hasKey) memset(f.key, 0, 16);
-  key(k, 'r', i); { uint8_t r = mp.getUChar(k, 0); f.relMirror = r & 1; f.relLock = r & 4; }
+  key(k, 'r', i); { uint8_t r = mp.getUChar(k, 0); f.relMirror = r & 1; f.relLock = r & 4; f.wide = r & 8; }
+  key(k, 'M', i); f.mirrorOf = mp.getChar(k, -1);
+  f.fake = false;
   key(k, 'u', i); f.extOn = mp.getBool(k, true);
   f.now = NAN;
   f.rssi = 0;
@@ -82,6 +84,7 @@ static void load(int i) {
 
 static void save(int i) {
   Fancoil &f = fc[i];
+  if (f.fake) return;
   char k[4];
   key(k, 'n', i); mp.putString(k, f.name);
   key(k, 'p', i); mp.putBool(k, f.paired);
@@ -99,13 +102,20 @@ static void save(int i) {
   }
   key(k, 'c', i); mp.putFloat(k, f.calOffset);
   key(k, 'k', i); mp.putBytes(k, f.key, 16);
-  key(k, 'r', i); mp.putUChar(k, (f.relMirror ? 1 : 0) | (f.relLock ? 4 : 0));
+  key(k, 'r', i); mp.putUChar(k, (f.relMirror ? 1 : 0) | (f.relLock ? 4 : 0) | (f.wide ? 8 : 0));
+  key(k, 'M', i); mp.putChar(k, f.mirrorOf);
   key(k, 'u', i); mp.putBool(k, f.extOn);
 }
 
 void model_init() {
   mp.begin("model", false);
   for (int i = 0; i < N_FC; i++) load(i);
+  for (int i = 0; i < N_FC; i++) {  // mirroring from the two-slot firmware had no target: it meant the other fancoil
+    Fancoil &f = fc[i];
+    if (f.mirrorOf < 0 || f.mirrorOf >= N_FC || f.mirrorOf == i) f.mirrorOf = -1;
+    if (f.relMirror && f.mirrorOf < 0) f.mirrorOf = i == 0 ? 1 : 0;
+    if (!f.paired || f.mirrorOf < 0 || !fc[f.mirrorOf].paired) { f.relMirror = false; f.mirrorOf = -1; }
+  }
   g_localAuto = mp.getBool("auto", true);
   strlcpy(g_broker, mp.getString("broker", "").c_str(), sizeof g_broker);
   strlcpy(g_mqttUser, mp.getString("muser", "").c_str(), sizeof g_mqttUser);
@@ -120,7 +130,7 @@ void model_touch(int i) {
   dirty |= 1 << i;
   dirtyAt = millis();
   for (int j = 0; j < N_FC; j++) {  // a fancoil that mirrors this one follows every change
-    if (j == i || !fc[j].relMirror || !fc[j].paired || !fc[i].paired) continue;
+    if (j == i || !fc[j].relMirror || fc[j].mirrorOf != i || !fc[j].paired || !fc[i].paired) continue;
     Fancoil &a = fc[i], &b = fc[j];
     if (b.on != a.on || b.mode != a.mode || b.fan != a.fan || b.target != a.target) {
       b.on = a.on; b.mode = a.mode; b.fan = a.fan; b.target = a.target;
@@ -130,15 +140,27 @@ void model_touch(int i) {
   }
 }
 
-void fc_mirror_now(int i) {
-  for (int j = 0; j < N_FC; j++) {
+void fc_mirror_now(int i) {  // take over the settings of the fancoil this one mirrors
+  int j = fc[i].mirrorOf;
+  if (j < 0 || j >= N_FC || j == i || !fc[j].paired) return;
+  fc[i].on = fc[j].on; fc[i].mode = fc[j].mode; fc[i].fan = fc[j].fan; fc[i].target = fc[j].target;
+  dirty |= 1 << i;
+  dirtyAt = millis();
+  rev++;
+}
+
+void fc_mirror_cycle(int i) {
+  Fancoil &f = fc[i];
+  int from = f.relMirror ? f.mirrorOf : -1;
+  for (int j = from + 1; j < N_FC; j++) {
     if (j == i || !fc[j].paired) continue;
-    fc[i].on = fc[j].on; fc[i].mode = fc[j].mode; fc[i].fan = fc[j].fan; fc[i].target = fc[j].target;
-    dirty |= 1 << i;
-    dirtyAt = millis();
-    rev++;
+    f.relMirror = true;
+    f.mirrorOf = j;
+    fc_mirror_now(i);
     return;
   }
+  f.relMirror = false;  // past the last one: back to off
+  f.mirrorOf = -1;
 }
 
 static bool extFresh(int i) {
@@ -160,7 +182,7 @@ void fc_ext_set(int i, float t) {
 }
 
 void model_tick() {
-  static int lastSrc[N_FC] = {-1, -1};
+  static int lastSrc[N_FC] = {-1, -1, -1, -1, -1, -1};
   static bool lastLost[N_FC];
   for (int i = 0; i < N_FC; i++) {  // the source can change by itself (Home Assistant went quiet): tell the screen
     int s = fc_temp_src(i);
@@ -227,13 +249,17 @@ void fc_pair(int i, const uint8_t mac[6]) {
   rev++;
 }
 
-void fc_swap() {
-  static_assert(N_FC == 2, "fc_swap swaps exactly two slots");
-  Fancoil t = fc[0];
-  fc[0] = fc[1];
-  fc[1] = t;
-  save(0);
-  save(1);
+void fc_swap(int a, int b) {
+  if (a < 0 || b < 0 || a >= N_FC || b >= N_FC || a == b) return;
+  Fancoil t = fc[a];
+  fc[a] = fc[b];
+  fc[b] = t;
+  for (int j = 0; j < N_FC; j++) {  // a mirror points at a slot: follow the move
+    if (fc[j].mirrorOf == a) fc[j].mirrorOf = b;
+    else if (fc[j].mirrorOf == b) fc[j].mirrorOf = a;
+    if (fc[j].mirrorOf == j) { fc[j].mirrorOf = -1; fc[j].relMirror = false; }
+  }
+  for (int j = 0; j < N_FC; j++) save(j);
   dirty = 0;
   rev++;
 }
@@ -246,6 +272,13 @@ void fc_set_key(int i, const uint8_t key_[16]) {
 
 void fc_unpair(int i) {
   Fancoil &f = fc[i];
+  bool wasFake = f.fake;
+  f.fake = false;
+  f.wide = false;
+  f.relMirror = false;
+  f.mirrorOf = -1;
+  for (int j = 0; j < N_FC; j++)  // nobody mirrors a fancoil that is gone
+    if (j != i && fc[j].mirrorOf == i) { fc[j].mirrorOf = -1; fc[j].relMirror = false; if (!fc[j].fake) save(j); }
   f.paired = false;
   memset(f.mac, 0, 6);
   memset(f.key, 0, 16);
@@ -255,8 +288,34 @@ void fc_unpair(int i) {
   f.lastSeen = 0;
   f.extT = NAN;
   f.extAt = 0;
-  save(i);
+  if (!wasFake) save(i);
   rev++;
+}
+
+void fc_fake(int i, const char *name) {
+  if (i < 0 || i >= N_FC || fc[i].paired) return;
+  Fancoil &f = fc[i];
+  curveDefault(f);
+  f.paired = true;
+  f.fake = true;
+  const uint8_t mac[6] = {0x02, 0xFA, 0xCE, 0x00, 0x00, (uint8_t)(i + 1)};
+  memcpy(f.mac, mac, 6);
+  strlcpy(f.name, name, sizeof f.name);
+  f.hasKey = false;
+  f.on = false;
+  f.mode = 0;
+  f.fan = 0;
+  f.target = 21.0f;
+  f.now = NAN;
+  f.rssi = 0;
+  f.lastSeen = 0;
+  f.extT = NAN;
+  f.extAt = 0;
+  rev++;
+}
+
+void fc_unfake_all() {
+  for (int i = 0; i < N_FC; i++) if (fc[i].fake) fc_unpair(i);
 }
 
 void fc_report(int i, float now, int8_t rssi) {

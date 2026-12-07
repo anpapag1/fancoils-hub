@@ -80,10 +80,10 @@ static void evaluate(int i) {
   }
 }
 
-void thermo_swap() {
-  uint8_t d = dir[0]; dir[0] = dir[1]; dir[1] = d;
-  const char *s = status[0]; status[0] = status[1]; status[1] = s;
-  FcOut o = fc_out[0]; fc_out[0] = fc_out[1]; fc_out[1] = o;
+void thermo_swap(int a, int b) {
+  uint8_t d = dir[a]; dir[a] = dir[b]; dir[b] = d;
+  const char *s = status[a]; status[a] = status[b]; status[b] = s;
+  FcOut o = fc_out[a]; fc_out[a] = fc_out[b]; fc_out[b] = o;
   rev++;
 }
 

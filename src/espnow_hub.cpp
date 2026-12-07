@@ -174,13 +174,13 @@ void espnow_set_name(int slot, const char *name) {
   send(fc[slot].mac, &m, sizeof m);
 }
 
-void espnow_swap_slots() {
-  NodeInfo ti = infos[0]; infos[0] = infos[1]; infos[1] = ti;
-  uint8_t a = lastAction[0]; lastAction[0] = lastAction[1]; lastAction[1] = a;
-  uint8_t f = lastFan[0]; lastFan[0] = lastFan[1]; lastFan[1] = f;
-  uint32_t c = lastCmdAt[0]; lastCmdAt[0] = lastCmdAt[1]; lastCmdAt[1] = c;
-  uint32_t n = nameIgnoreUntil[0]; nameIgnoreUntil[0] = nameIgnoreUntil[1]; nameIgnoreUntil[1] = n;
-  if (pendingEnc.valid) pendingEnc.slot = 1 - pendingEnc.slot;
+void espnow_swap_slots(int p, int q) {
+  NodeInfo ti = infos[p]; infos[p] = infos[q]; infos[q] = ti;
+  uint8_t a = lastAction[p]; lastAction[p] = lastAction[q]; lastAction[q] = a;
+  uint8_t f = lastFan[p]; lastFan[p] = lastFan[q]; lastFan[q] = f;
+  uint32_t c = lastCmdAt[p]; lastCmdAt[p] = lastCmdAt[q]; lastCmdAt[q] = c;
+  uint32_t n = nameIgnoreUntil[p]; nameIgnoreUntil[p] = nameIgnoreUntil[q]; nameIgnoreUntil[q] = n;
+  if (pendingEnc.valid) { if (pendingEnc.slot == p) pendingEnc.slot = q; else if (pendingEnc.slot == q) pendingEnc.slot = p; }
 }
 
 void espnow_inject(const uint8_t mac[6], const uint8_t *data, int len, int8_t rssi) {

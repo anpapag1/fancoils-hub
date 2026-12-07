@@ -19,5 +19,5 @@ extern Sched sched[N_FC][N_SCHED];
 void sched_init();                 // load from NVS
 void sched_save(int fcIdx);        // write one fancoil's list
 void sched_reset();  // dev: forget every schedule (also from NVS)
-void sched_swap();                 // the two fancoils changed places
+void sched_swap(int a, int b);                 // the two fancoils changed places
 void sched_tick();                 // call about once a second

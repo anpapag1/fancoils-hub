@@ -188,11 +188,18 @@ static void go(lv_obj_t *scr, bool /*forward*/) {
 // ---- Home ----
 static lv_obj_t *espSub = NULL;  // Connections > Fan coils subtitle (only while that screen exists)
 static lv_obj_t *homeHint = NULL;  // shown on Home while no fancoil is paired
+static lv_obj_t *homePages = NULL, *homeDots = NULL;
+static int homeSig = -1;           // what the pages were built for: which slots are paired and which are wide
+static uint8_t homeHideMask = 0;   // dev: slots hidden from Home (serial V), to test the layouts
+static bool onHome(int i) { return fc[i].paired && !((homeHideMask >> i) & 1); }
+static int homeCount() { int n = 0; for (int i = 0; i < N_FC; i++) n += onHome(i); return n; }
+static int homeSigNow() { int v = 0; for (int i = 0; i < N_FC; i++) v = v * 4 + (onHome(i) ? 1 : 0) + (onHome(i) && fc[i].wide ? 2 : 0); return v; }
+void ui_debug_hide(uint8_t mask) { homeHideMask = mask; }
 static lv_obj_t *moreTile[4], *moreNote[4];  // More tiles; Schedule goes grey while Local automations is off
 static lv_obj_t *autoRowSw = NULL, *autoRowSub = NULL;  // Settings > Local automations switch and its subtitle
 
-struct CardW { lv_obj_t *card, *name, *temp, *modeIcon, *target, *power, *fanBtn, *fanLbl; };
-static CardW cw[2];
+struct CardW { lv_obj_t *card, *name, *temp, *modeIcon, *target, *power, *fanBtn, *fanLbl; bool full; };
+static CardW cw[N_FC];  // the card of each fancoil that is on Home (card = NULL otherwise)
 static lv_obj_t *dName, *dNow, *dPower, *dPowerLbl, *dSet, *dMode[4], *dFan[4], *dMinus, *dPlus, *dModes, *dFans, *dSetRow;
 // Detail controls that do nothing right now (offline, unpaired, or locked while off) are dimmed
 static bool detailLocked(int i) { return fc_link(i) != FC_ONLINE || (fc[i].relLock && !fc[i].on); }
@@ -206,7 +213,7 @@ static void connSubText(char *b, size_t n) { snprintf(b, n, "%s · %d paired", m
 
 static void refreshAll() {
   char b[32];
-  if (homeHint) { if (fc_paired_count() == 0) lv_obj_remove_flag(homeHint, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(homeHint, LV_OBJ_FLAG_HIDDEN); }
+  if (homeHint) { if (homeCount() == 0) lv_obj_remove_flag(homeHint, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(homeHint, LV_OBJ_FLAG_HIDDEN); }
   if (autoRowSw) {  // Home Assistant can flip this too
     setState(autoRowSw, LV_STATE_CHECKED, g_localAuto);
     const char *as = g_localAuto ? "Schedules run" : "Schedules paused";
@@ -217,8 +224,9 @@ static void refreshAll() {
     if (g_localAuto) { lv_obj_add_flag(moreTile[1], LV_OBJ_FLAG_CLICKABLE); lv_obj_add_flag(moreNote[1], LV_OBJ_FLAG_HIDDEN); }
     else { lv_obj_remove_flag(moreTile[1], LV_OBJ_FLAG_CLICKABLE); lv_obj_remove_flag(moreNote[1], LV_OBJ_FLAG_HIDDEN); }
   }
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < N_FC; i++) {
     CardW &c = cw[i]; Fancoil &f = fc[i];
+    if (!c.card) continue;  // not on Home
     int link = fc_link(i);
     bool ok = link == FC_ONLINE;
     if (ok) lv_obj_add_flag(c.card, LV_OBJ_FLAG_CLICKABLE); else lv_obj_remove_flag(c.card, LV_OBJ_FLAG_CLICKABLE);  // a fancoil we cannot reach cannot be opened
@@ -230,7 +238,7 @@ static void refreshAll() {
     hide(qa, !ok);
     hide(c.temp, !ok);
     lv_obj_set_style_bg_opa(c.card, link == FC_UNPAIRED ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
-    lv_obj_set_flex_align(c.card, link == FC_OFFLINE ? LV_FLEX_ALIGN_CENTER : LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_flex_align(c.card, link == FC_OFFLINE ? LV_FLEX_ALIGN_CENTER : LV_FLEX_ALIGN_SPACE_BETWEEN, c.full ? LV_FLEX_ALIGN_CENTER : LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_label_set_text(c.name, f.name);
     if (ok && !isnan(fc_temp(i))) snprintf(b, sizeof b, "%.1f°", fc_temp(i)); else snprintf(b, sizeof b, "--");
     lv_label_set_text(c.temp, b);
@@ -306,6 +314,115 @@ static void toSettings(lv_event_t *) { go(scrSettings, true); }
 static void toMore(lv_event_t *) { go(scrMore, true); }
 static void toDetail(lv_event_t *) { go(scrDetail, false); }
 
+#define HOME_GAP 10
+static void homeDotsUpdate() {  // the dot of the page on view is the big one
+  if (!homeDots || !homePages) return;
+  int pitch = lv_obj_get_content_width(homePages) + HOME_GAP;
+  int page = pitch > 0 ? (lv_obj_get_scroll_x(homePages) + pitch / 2) / pitch : 0;
+  uint32_t n = lv_obj_get_child_count(homeDots);
+  for (uint32_t k = 0; k < n; k++) {
+    lv_obj_t *d = lv_obj_get_child(homeDots, k);
+    bool on = (int)k == page;
+    lv_obj_set_style_bg_color(d, C(on ? PRIMARY : OUTLINE_V), 0);
+    lv_obj_set_size(d, on ? 10 : 7, on ? 10 : 7);
+  }
+}
+
+// One card. In a page of two it is a column, half the width; alone (or wide) it takes the whole page: info on the left, buttons on the right.
+static void buildCard(lv_obj_t *parent, int i, bool full) {
+  CardW &c = cw[i];
+  c.full = full;
+  c.card = lv_obj_create(parent);
+  lv_obj_remove_style_all(c.card);
+  lv_obj_remove_flag(c.card, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(c.card, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_size(c.card, full ? LV_PCT(100) : 0, LV_PCT(100));
+  if (!full) lv_obj_set_flex_grow(c.card, 1);
+  paint(c.card, T_HIGH, ON_SURF, 28, true);
+  lv_obj_set_style_pad_all(c.card, 14, 0);
+  flex(c.card, full ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_SPACE_BETWEEN, full ? LV_FLEX_ALIGN_CENTER : LV_FLEX_ALIGN_START);
+  lv_obj_add_event_cb(c.card, openDetail, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+
+  lv_obj_t *info = node(c.card, full ? LV_SIZE_CONTENT : LV_PCT(100), LV_SIZE_CONTENT);
+  flex(info, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, 4);
+  c.name = lbl(info, "", full ? &font_t16 : &font_t14, ON_VAR);
+  c.temp = lbl(info, "", full ? &font_n48 : &font_n40, ON_SURF);
+  lv_obj_set_style_margin_ver(c.temp, 3, 0);
+  lv_obj_t *tr = node(info, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  flex(tr, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 4);
+  c.modeIcon = lbl(tr, IC_FLAME, full ? &font_i18 : &font_i14, PRIMARY);
+  c.target = lbl(tr, "", full ? &font_t15 : &font_t13, PRIMARY);
+
+  lv_obj_t *qa = node(c.card, full ? 130 : LV_PCT(100), full ? LV_SIZE_CONTENT : 44);
+  flex(qa, full ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 7);
+  int bh = full ? 56 : 44;
+  c.power = button(qa, full ? LV_PCT(100) : 0, bh, 0);
+  if (!full) lv_obj_set_flex_grow(c.power, 4);
+  paint(c.power, T_HIGHEST, ON_VAR, bh / 2, true, PRIMARY, ON_PRIMARY);
+  lv_obj_set_style_bg_color(c.power, C(CONT), LV_STATE_DISABLED);
+  lv_obj_set_style_text_color(c.power, C(DIS_TEXT), LV_STATE_DISABLED);
+  lv_obj_set_style_border_color(c.power, C(DIS_BORDER), LV_STATE_DISABLED);
+  lbl(c.power, IC_POWER, &font_i20);
+  lv_obj_add_event_cb(c.power, togglePower, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+  c.fanBtn = button(qa, full ? LV_PCT(100) : 0, bh, 4);
+  if (!full) lv_obj_set_flex_grow(c.fanBtn, 5);  // wider than the power button: it carries the word Auto / Low / Med / High
+  paint(c.fanBtn, SEC_CONT, ON_SEC_CONT, 14, true);
+  lv_obj_set_style_bg_color(c.fanBtn, C(CONT), LV_STATE_DISABLED);
+  lv_obj_set_style_text_color(c.fanBtn, C(DIS_TEXT), LV_STATE_DISABLED);
+  lv_obj_set_style_border_color(c.fanBtn, C(DIS_BORDER), LV_STATE_DISABLED);
+  lbl(c.fanBtn, IC_FAN, &font_i18);
+  c.fanLbl = lbl(c.fanBtn, "", &font_t14);
+  lv_obj_add_event_cb(c.fanBtn, cycleFan, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+}
+
+// The pages: the fancoils in slot order. A card that is wide, or that has no partner, takes a page alone; two cards that are not wide
+// share a page. Pages are swiped; the dots under them show which one is on view.
+static void rebuildHomePages() {
+  lv_obj_clean(homePages);
+  lv_obj_clean(homeDots);
+  memset(cw, 0, sizeof cw);
+  homeHint = NULL;
+  int slots[N_FC], n = 0;
+  for (int i = 0; i < N_FC; i++) if (onHome(i)) slots[n++] = i;
+  int pages = 0;
+  for (int k = 0; k < n; pages++) k += (k + 1 < n && !fc[slots[k]].wide && !fc[slots[k + 1]].wide) ? 2 : 1;
+  if (pages < 1) pages = 1;
+  if (pages > 1) lv_obj_remove_flag(homeDots, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(homeDots, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_update_layout(scrHome);  // the pages take the height that is left
+  int pw = lv_obj_get_content_width(homePages), ph = lv_obj_get_content_height(homePages);
+  auto newPage = [&]() {
+    lv_obj_t *pg = node(homePages, pw, ph);
+    lv_obj_add_flag(pg, LV_OBJ_FLAG_SNAPPABLE);
+    flex(pg, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, HOME_GAP);
+    return pg;
+  };
+  if (n == 0) {
+    lv_obj_t *ec = node(newPage(), LV_PCT(100), LV_PCT(100));  // an empty outline with the hint
+    paint(ec, T_HIGH, ON_SURF, 28, true);
+    lv_obj_set_style_bg_opa(ec, LV_OPA_TRANSP, 0);
+    homeHint = lbl(ec, "No fancoils yet.\nSettings > Connections > Fan coils", &font_t14, ON_VAR);
+    lv_obj_set_width(homeHint, 200);
+    lv_obj_set_style_text_align(homeHint, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_center(homeHint);
+  }
+  for (int k = 0; k < n;) {
+    bool two = k + 1 < n && !fc[slots[k]].wide && !fc[slots[k + 1]].wide;
+    lv_obj_t *pg = newPage();
+    buildCard(pg, slots[k], !two);
+    if (two) buildCard(pg, slots[k + 1], false);
+    k += two ? 2 : 1;
+  }
+  for (int k = 0; k < pages && pages > 1; k++) {
+    lv_obj_t *d = node(homeDots, 7, 7);
+    lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+  }
+  lv_obj_scroll_to_x(homePages, 0, LV_ANIM_OFF);
+  homeSig = homeSigNow();
+  homeDotsUpdate();
+  if (dName) refreshAll();  // at start the Detail screen does not exist yet: buildAll() refreshes everything at the end
+}
+
 static void buildHome() {
   scrHome = newScreen();
   lv_obj_t *bar = node(scrHome, LV_PCT(100), 40);
@@ -324,57 +441,19 @@ static void buildHome() {
   lv_obj_t *set = iconBtn(act, 40, IC_TUNE, &font_i20, T_HIGH, ON_VAR);
   lv_obj_add_event_cb(set, toSettings, LV_EVENT_CLICKED, NULL);
 
-  lv_obj_t *row = node(scrHome, LV_PCT(100), 0);
-  lv_obj_set_flex_grow(row, 1);
-  flex(row, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, 10);
-  for (int i = 0; i < 2; i++) {
-    CardW &c = cw[i];
-    c.card = lv_obj_create(row);
-    lv_obj_remove_style_all(c.card);
-    lv_obj_remove_flag(c.card, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(c.card, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(c.card, 0, LV_PCT(100));
-    lv_obj_set_flex_grow(c.card, 1);
-    paint(c.card, T_HIGH, ON_SURF, 28, true);
-    lv_obj_set_style_pad_all(c.card, 14, 0);
-    flex(c.card, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START);
-    lv_obj_add_event_cb(c.card, openDetail, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-
-    lv_obj_t *info = node(c.card, LV_PCT(100), LV_SIZE_CONTENT);
-    flex(info, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, 4);
-    c.name = lbl(info, "", &font_t14, ON_VAR);
-    c.temp = lbl(info, "", &font_n40, ON_SURF);
-    lv_obj_set_style_margin_ver(c.temp, 3, 0);
-    lv_obj_t *tr = node(info, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    flex(tr, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 4);
-    c.modeIcon = lbl(tr, IC_FLAME, &font_i14, PRIMARY);
-    c.target = lbl(tr, "", &font_t13, PRIMARY);
-
-    lv_obj_t *qa = node(c.card, LV_PCT(100), 44);
-    flex(qa, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 7);
-    c.power = button(qa, 0, 44, 0);
-    lv_obj_set_flex_grow(c.power, 4);
-    paint(c.power, T_HIGHEST, ON_VAR, 22, true, PRIMARY, ON_PRIMARY);
-    lv_obj_set_style_bg_color(c.power, C(CONT), LV_STATE_DISABLED);
-    lv_obj_set_style_text_color(c.power, C(DIS_TEXT), LV_STATE_DISABLED);
-    lv_obj_set_style_border_color(c.power, C(DIS_BORDER), LV_STATE_DISABLED);
-    lbl(c.power, IC_POWER, &font_i20);
-    lv_obj_add_event_cb(c.power, togglePower, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-    c.fanBtn = button(qa, 0, 44, 4);
-    lv_obj_set_flex_grow(c.fanBtn, 5);  // wider than the power button: it carries the word Auto / Low / Med / High
-    paint(c.fanBtn, SEC_CONT, ON_SEC_CONT, 14, true);
-    lv_obj_set_style_bg_color(c.fanBtn, C(CONT), LV_STATE_DISABLED);
-    lv_obj_set_style_text_color(c.fanBtn, C(DIS_TEXT), LV_STATE_DISABLED);
-    lv_obj_set_style_border_color(c.fanBtn, C(DIS_BORDER), LV_STATE_DISABLED);
-    lbl(c.fanBtn, IC_FAN, &font_i18);
-    c.fanLbl = lbl(c.fanBtn, "", &font_t14);
-    lv_obj_add_event_cb(c.fanBtn, cycleFan, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-  }
-  homeHint = lbl(cw[0].card, "No fancoils yet.\nSettings > Connections > Fan coils", &font_t14, ON_VAR);  // inside the first outline
-  lv_obj_add_flag(homeHint, LV_OBJ_FLAG_IGNORE_LAYOUT);
-  lv_obj_set_width(homeHint, 120);
-  lv_obj_set_style_text_align(homeHint, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(homeHint, LV_ALIGN_CENTER, 0, 0);
+  homePages = node(scrHome, LV_PCT(100), 0);
+  lv_obj_set_flex_grow(homePages, 1);
+  flex(homePages, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, HOME_GAP);
+  lv_obj_add_flag(homePages, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(homePages, LV_DIR_HOR);
+  lv_obj_set_scroll_snap_x(homePages, LV_SCROLL_SNAP_START);
+  lv_obj_add_flag(homePages, LV_OBJ_FLAG_SCROLL_ONE);
+  lv_obj_set_scrollbar_mode(homePages, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_add_event_cb(homePages, [](lv_event_t *) { homeDotsUpdate(); }, LV_EVENT_SCROLL, NULL);
+  homeDots = node(scrHome, LV_PCT(100), 10);
+  flex(homeDots, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, 7);
+  homeSig = -1;
+  rebuildHomePages();
 }
 
 // ---- Detail ----
@@ -1184,17 +1263,25 @@ static void openTile(lv_event_t *e) {
 static void toMoreBack(lv_event_t *) { go(scrMore, false); }
 
 // ---- Relations ----
+static void mirrorText(int i, char *t, size_t n) {
+  if (fc[i].relMirror && fc[i].mirrorOf >= 0) snprintf(t, n, "Follows %s", fc[fc[i].mirrorOf].name);
+  else if (fc_paired_count() < 2) snprintf(t, n, "Needs a second fancoil");
+  else snprintf(t, n, "Off · tap to choose");
+}
 static void buildRelations() {
   scrRelations_ = newScreen();
   backBar(scrRelations, "Relations", fc[cur].name, toMoreBack);
-  char mt[40];
-  snprintf(mt, sizeof mt, "Mirror %s", fc[1 - cur].name);  // the other fancoil (two slots)
-  switchRow(scrRelations, IC_LINK, mt, "Copy power, mode, setpoint", fc[cur].relMirror, [](lv_event_t *e) {
-    fc[cur].relMirror = lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED);
-    if (fc[cur].relMirror) fc_mirror_now(cur);
+  char mt[48];
+  mirrorText(cur, mt, sizeof mt);
+  lv_obj_t *mr = settingRow(scrRelations, IC_LINK, "Mirror a fancoil", mt);  // copies power, mode, setpoint and fan; each tap picks the next one
+  lv_obj_add_event_cb(mr, [](lv_event_t *e) {
+    fc_mirror_cycle(cur);
     model_touch(cur);
+    char t[48];
+    mirrorText(cur, t, sizeof t);
+    lv_label_set_text(lv_obj_get_child(lv_obj_get_child((lv_obj_t *)lv_event_get_target(e), 1), 1), t);
     refreshAll();
-  });
+  }, LV_EVENT_CLICKED, NULL);
   char xs[34];
   extSubText(cur, xs, sizeof xs);
   switchRow(scrRelations, IC_THERMO, "External temperature", xs, fc[cur].extOn, [](lv_event_t *e) {
@@ -1606,7 +1693,7 @@ static void buildTime() {
 }
 
 // ---- ESP-NOW + pairing ----
-static lv_obj_t *nodeList, *pairBtn, *pairNote, *reorderBtn, *espSubLbl, *spinArc;
+static lv_obj_t *nodeList, *nodeScroll, *pairBtn, *pairNote, *reorderBtn, *espSubLbl, *spinArc;
 static lv_obj_t *nodeRow[N_FC];            // row of each paired fancoil (by slot)
 static bool reorderMode = false;           // drag handles shown
 static int dragSlot = -1, dragDy = 0, dragPitch = 60;
@@ -1618,40 +1705,63 @@ static void dialogShow(const char *title, const char *bodyText, const char *canc
 
 static void refreshNodes();
 
-// Reordering: with two fancoils, dragging a handle moves its row and the neighbour makes room; past half a row the two change places.
+// Reordering: drag a handle up or down; the rows it passes make room, and past half a row it takes that place.
+static void swapSlots(int a, int b) { fc_swap(a, b); sched_swap(a, b); thermo_swap(a, b); espnow_swap_slots(a, b); }
+static void compactSlots() {  // the paired fancoils sit in the first slots: the ones after a gap move up
+  for (int i = 0; i < N_FC; i++) {
+    if (fc[i].paired) continue;
+    for (int j = i + 1; j < N_FC; j++) if (fc[j].paired) { swapSlots(i, j); break; }
+  }
+}
+static int reorderFrom = -1, reorderTo = -1;
 static void applyReorder(void *) {
-  fc_swap(); sched_swap(); thermo_swap(); espnow_swap_slots();
+  int step = reorderTo > reorderFrom ? 1 : -1;
+  for (int k = reorderFrom; k != reorderTo; k += step) swapSlots(k, k + step);
+  reorderFrom = reorderTo = -1;
   if (nodeList) refreshNodes();
   refreshAll();
+}
+static int dragPlace(int slot, int n) {  // where the dragged row would land; the rows in between shift by one place
+  int target = constrain(slot + (int)lroundf((float)dragDy / dragPitch), 0, n - 1);
+  for (int j = 0; j < N_FC; j++) {
+    if (!nodeRow[j] || j == slot) continue;
+    int t = 0;
+    if (target > slot && j > slot && j <= target) t = -dragPitch;
+    else if (target < slot && j < slot && j >= target) t = dragPitch;
+    lv_obj_set_style_translate_y(nodeRow[j], t, 0);
+  }
+  return target;
 }
 static void dragEvent(lv_event_t *e) {
   lv_event_code_t code = lv_event_get_code(e);
   int slot = (int)(intptr_t)lv_event_get_user_data(e);
-  int other = 1 - slot;
-  if (!nodeRow[slot] || !nodeRow[other]) return;
+  int n = fc_paired_count();
+  if (!nodeRow[slot]) return;
   if (code == LV_EVENT_PRESSED) {
     dragSlot = slot;
     dragDy = 0;
     lv_obj_update_layout(nodeList);
-    dragPitch = abs((int)lv_obj_get_y(nodeRow[1]) - (int)lv_obj_get_y(nodeRow[0]));
+    int first = -1, second = -1;
+    for (int j = 0; j < N_FC; j++) if (nodeRow[j]) { if (first < 0) first = j; else if (second < 0) second = j; }
+    dragPitch = second >= 0 ? abs((int)lv_obj_get_y(nodeRow[second]) - (int)lv_obj_get_y(nodeRow[first])) : 60;
     if (dragPitch < 20) dragPitch = 60;
     lv_obj_set_style_border_color(nodeRow[slot], C(PRIMARY), 0);
     lv_obj_set_style_border_width(nodeRow[slot], 2, 0);
   } else if (code == LV_EVENT_PRESSING && dragSlot == slot) {
     lv_point_t v;
     lv_indev_get_vect(lv_indev_active(), &v);
-    dragDy += v.y;
-    dragDy = constrain(dragDy, slot == 0 ? 0 : -dragPitch, slot == 0 ? dragPitch : 0);
+    dragDy = constrain(dragDy + v.y, -slot * dragPitch, (n - 1 - slot) * dragPitch);
     lv_obj_set_style_translate_y(nodeRow[slot], dragDy, 0);
-    lv_obj_set_style_translate_y(nodeRow[other], -dragDy, 0);
+    dragPlace(slot, n);
   } else if ((code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) && dragSlot == slot) {
-    bool doSwap = abs(dragDy) * 2 > dragPitch;
+    int target = dragPlace(slot, n);
     dragSlot = -1;
-    if (doSwap) {
+    if (target != slot) {
+      reorderFrom = slot;
+      reorderTo = target;
       lv_async_call(applyReorder, NULL);  // rebuilds the list: not from inside this event
     } else {  // not far enough: snap back
-      lv_obj_set_style_translate_y(nodeRow[slot], 0, 0);
-      lv_obj_set_style_translate_y(nodeRow[other], 0, 0);
+      for (int j = 0; j < N_FC; j++) if (nodeRow[j]) lv_obj_set_style_translate_y(nodeRow[j], 0, 0);
       lv_obj_set_style_border_width(nodeRow[slot], 1, 0);
       lv_obj_set_style_border_color(nodeRow[slot], C(OUTLINE_V), 0);
     }
@@ -1659,6 +1769,8 @@ static void dragEvent(lv_event_t *e) {
 }
 
 static void refreshNodes() {
+  if (dragSlot >= 0) return;  // a handle is being dragged: the rows must not be rebuilt under the finger
+  int keepY = nodeScroll ? (int)lv_obj_get_scroll_y(nodeScroll) : 0;  // reports rebuild the list often: stay where the user scrolled to
   lv_obj_clean(nodeList);
   memset(nodeRow, 0, sizeof nodeRow);
   int paired = fc_paired_count();
@@ -1679,7 +1791,27 @@ static void refreshNodes() {
     }
     if (reorderMode) {
       lv_obj_remove_flag(r, LV_OBJ_FLAG_CLICKABLE);  // no tap-to-remove while reordering
+      lv_obj_t *col = lv_obj_get_child(r, 1);  // the name and the id get "..." instead of running under the buttons
+      for (int k = 0; k < 2; k++) {
+        lv_obj_t *t = lv_obj_get_child(col, k);
+        lv_obj_set_width(t, LV_PCT(100));
+        lv_obj_set_height(t, lv_font_get_line_height(lv_obj_get_style_text_font(t, 0)));  // one line, so the text is cut with dots and does not wrap
+        lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+      }
+      lv_obj_t *wb = button(r, 58, 34, 0);  // Auto: two cards share a page. Wide: this card takes a whole page
+      paint(wb, T_HIGHEST, ON_VAR, 17, true, PRIMARY, ON_PRIMARY);
+      lbl(wb, fc[i].wide ? "Wide" : "Auto", &font_t13);
+      setState(wb, LV_STATE_CHECKED, fc[i].wide);
+      lv_obj_add_event_cb(wb, [](lv_event_t *e) {
+        lv_obj_t *b = (lv_obj_t *)lv_event_get_target(e);
+        int sl = (int)(intptr_t)lv_event_get_user_data(e);
+        fc[sl].wide = !fc[sl].wide;
+        model_touch(sl);
+        lv_label_set_text(lv_obj_get_child(b, 0), fc[sl].wide ? "Wide" : "Auto");
+        setState(b, LV_STATE_CHECKED, fc[sl].wide);
+      }, LV_EVENT_CLICKED, (void *)(intptr_t)i);
       lv_obj_t *h = button(r, 48, 44, 0);              // the grab area
+      lv_obj_remove_flag(h, LV_OBJ_FLAG_SCROLL_CHAIN);  // dragging the handle must not scroll the list
       lbl(h, IC_DRAG, &font_i22, ON_VAR);
       lv_obj_add_event_cb(h, dragEvent, LV_EVENT_ALL, (void *)(intptr_t)i);
       continue;
@@ -1702,7 +1834,7 @@ static void refreshNodes() {
         if (delSlot < 0) return;
         espnow_unpair(delSlot);  // tells the node to go back to pairing mode
         fc_unpair(delSlot);
-        if (!fc[0].paired && fc[1].paired) { fc_swap(); sched_swap(); thermo_swap(); espnow_swap_slots(); }  // a lone fancoil takes the first position
+        compactSlots();  // the fancoils after it move up
         delSlot = -1;
         if (nodeList) refreshNodes();  // the dialog closes right after this
         refreshAll();
@@ -1720,10 +1852,14 @@ static void refreshNodes() {
   lv_obj_set_style_text_color(reorderBtn, C(reorderMode ? ON_PRIMARY : ON_SURF), 0);
   if (espSubLbl) {
     char sub[48];
-    if (reorderMode) snprintf(sub, sizeof sub, "Drag a handle to change the order");
+    if (reorderMode) snprintf(sub, sizeof sub, "Drag to reorder · Auto / Wide size");
     else if (wifi_state() == WS_CONNECTED) snprintf(sub, sizeof sub, paired ? "Channel %d · tap one to remove" : "Channel %d · nothing paired yet", wifi_channel());
     else snprintf(sub, sizeof sub, paired ? "Wi-Fi off · tap one to remove" : "Wi-Fi off · nothing paired yet");
     lv_label_set_text(espSubLbl, sub);
+  }
+  if (nodeScroll) {  // back to where the list was scrolled to
+    lv_obj_update_layout(nodeScroll);
+    lv_obj_scroll_to_y(nodeScroll, keepY, LV_ANIM_OFF);
   }
 }
 static void pairStop() {
@@ -1753,10 +1889,18 @@ static void buildEspNow() {
     reorderMode = !reorderMode;
     if (nodeList) refreshNodes();
   }, LV_EVENT_CLICKED, NULL);
-  nodeList = node(scrEspNow, LV_PCT(100), LV_SIZE_CONTENT);
+  lv_obj_t *scroll = nodeScroll = node(scrEspNow, LV_PCT(100), 0);  // up to 6 rows and the pair button: scrolls
+  lv_obj_set_flex_grow(scroll, 1);
+  flex(scroll, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, 8);
+  lv_obj_add_flag(scroll, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(scroll, LV_DIR_VER);
+  scrollCue(scroll);
+  nodeList = node(scroll, LV_PCT(100), LV_SIZE_CONTENT);
   flex(nodeList, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, 8);
-  pairBtn = wideButton(scrEspNow, IC_PLUS, "Pair new fancoil", true, [](lv_event_t *) { pairStart(); });
-  pairNote = lbl(scrEspNow, "Both fancoil slots are in use. Remove one to pair another.", &font_t14, ON_VAR);
+  pairBtn = wideButton(scroll, IC_PLUS, "Pair new fancoil", true, [](lv_event_t *) { pairStart(); });
+  char full[72];
+  snprintf(full, sizeof full, "All %d fancoil slots are in use. Remove one to pair another.", N_FC);
+  pairNote = lbl(scroll, full, &font_t14, ON_VAR);
   lv_label_set_long_mode(pairNote, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(pairNote, LV_PCT(100));
   refreshNodes();
@@ -2166,7 +2310,7 @@ static void screenGone(lv_obj_t *s) {  // forget pointers into a screen that is 
   if (s == scrText_) { textTa = textTitle = kbObj = NULL; }
   if (s == scrTime_) { timeList = timeSub = NULL; }
   if (s == scrSchedule_) schedList = NULL;
-  if (s == scrEspNow_) { nodeList = pairBtn = pairNote = reorderBtn = espSubLbl = NULL; memset(nodeRow, 0, sizeof nodeRow); reorderMode = false; dragSlot = -1; }
+  if (s == scrEspNow_) { nodeScroll = NULL; nodeList = pairBtn = pairNote = reorderBtn = espSubLbl = NULL; memset(nodeRow, 0, sizeof nodeRow); reorderMode = false; dragSlot = -1; }
   if (s == scrPairSearch_) { pairStop(); spinArc = NULL; }
 }
 
@@ -2180,13 +2324,14 @@ static void buildAll() {  // core screens only; the rest is built on demand
 }
 
 static void modelUiTick(lv_timer_t *) {
+  if (homePages && homeSigNow() != homeSig) rebuildHomePages();  // pairing, removing, wide or narrow
   updateClockLabels();  // reports, pairing and online/offline transitions happen behind the UI's back
   static uint32_t lastRev = 0xFFFFFFFF;
-  static uint8_t lastLinks = 0xFF;
+  static uint16_t lastLinks = 0xFFFF;
   static int lastWifi = -1;
   int ws = wifi_state();
-  if (ws != lastWifi) { lastWifi = ws; lastLinks = 0xFF; }  // "Wi-Fi off" / channel in the ESP-NOW texts
-  uint8_t links = 0;
+  if (ws != lastWifi) { lastWifi = ws; lastLinks = 0xFFFF; }  // "Wi-Fi off" / channel in the ESP-NOW texts
+  uint16_t links = 0;
   for (int i = 0; i < N_FC; i++) links |= fc_link(i) << (2 * i);
   static uint32_t lastList = 0;
   bool espOpen = scrEspNow_ && lv_screen_active() == scrEspNow_ && nodeList;

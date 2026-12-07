@@ -2,6 +2,7 @@
 #pragma once
 void ui_init();  // build the whole UI; called once from setup()
 void ui_set_theme(bool light, int showScreen = 0);  // true = light; showScreen: 0 Home, 1 Display, 2 Settings
+void ui_debug_hide(uint8_t mask);  // dev: hide the fancoils in these slots on Home (bit i = slot i)
 bool ui_is_light();  // current theme (also read by the MQTT task)
 void ui_set_token(bool light, int idx, uint32_t hex);  // set one theme colour (persisted) and rebuild
 void ui_dump_palettes();

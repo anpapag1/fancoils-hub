@@ -197,6 +197,19 @@ static void runCmd(const char *c) {
     char b[220];
     wifi_probe(b, sizeof b);
     Serial.printf("NET %s\n", b);
+  } else if (c[0] == 'K') {  // dev: "K slot name" makes a fake fancoil (never saved or published), "K slot -" removes it, "K" removes all fake ones
+    int sl = -1;
+    char nm[24] = "";
+    int n = sscanf(c + 1, "%d %23[^\n]", &sl, nm);
+    if (n <= 0) fc_unfake_all();
+    else if (sl >= 0 && sl < N_FC) {
+      if (n >= 2 && !strcmp(nm, "-")) { if (fc[sl].fake) fc_unpair(sl); }
+      else fc_fake(sl, n >= 2 ? nm : "Fake");
+    }
+    Serial.printf("fancoils paired: %d\n", fc_paired_count());
+  } else if (c[0] == 'V') {  // dev: "V mask" hides the fancoils in these slots (bit i = slot i) on Home only, to test the layouts
+    ui_debug_hide((uint8_t)strtoul(c + 1, NULL, 0));
+    Serial.println("ok");
   } else if (c[0] == 'F') {  // "F slot temp rssi" fakes a packet from a node; "F slot" prints the model
     int sl = -1, rs = -50; float tp = 20.0f;
     int n = sscanf(c + 1, "%d %f %d", &sl, &tp, &rs);

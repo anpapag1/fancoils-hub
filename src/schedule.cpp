@@ -28,10 +28,10 @@ void sched_reset() {
   sp.clear();
 }
 
-void sched_swap() {
-  for (int k = 0; k < N_SCHED; k++) { Sched t = sched[0][k]; sched[0][k] = sched[1][k]; sched[1][k] = t; }
-  sched_save(0);
-  sched_save(1);
+void sched_swap(int a, int b) {
+  for (int k = 0; k < N_SCHED; k++) { Sched t = sched[a][k]; sched[a][k] = sched[b][k]; sched[b][k] = t; }
+  sched_save(a);
+  sched_save(b);
 }
 
 void sched_tick() {

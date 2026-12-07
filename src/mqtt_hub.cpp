@@ -350,9 +350,9 @@ static void publishChanges() {
     mq.publish(t, "offline", true);
     memset(&pub[k], 0, sizeof pub[k]);
   }
-  // fancoils that exist
+  // fancoils that exist (a fake one made for tests is never published)
   for (int i = 0; i < N_FC; i++) {
-    if (!fc[i].paired) continue;
+    if (!fc[i].paired || fc[i].fake) continue;
     char uid[16];
     uidOf(i, uid, sizeof uid);
     Pub *p = NULL;

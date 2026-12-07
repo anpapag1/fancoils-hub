@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 #define FAN_PTS 6            // most points on a fan curve
-#define N_FC 2               // fancoil slots = cards on Home
+#define N_FC 6               // fancoil slots; 6 is the most, ESP-NOW allows 6 encrypted peers and every node is one
 #define FC_NAME_LEN 20
 #define FC_OFFLINE_MS 35000UL  // no packet for this long = offline (nodes will beat every ~10 s)
 #define FC_EXT_MS 180000UL     // an external (Home Assistant) temperature older than this is dropped: back to the node's own sensor
@@ -27,7 +27,9 @@ struct Fancoil {
   float fanX[FAN_PTS];    // ... how far from the setpoint (degrees) each point is ...
   uint8_t fanL[FAN_PTS];  // ... and which speed line it sits on (0 off, 1 low, 2 medium, 3 high). The line is flat before the first and after the last point
   float calOffset;  // added to the measured temperature (shown and used for control)
-  bool relMirror;    // copy on/mode/target/fan from the other fancoil
+  bool relMirror;    // copy on/mode/target/fan from the fancoil in mirrorOf
+  int8_t mirrorOf;   // slot that this one mirrors while relMirror is on (-1 = none)
+  bool wide;         // Home card: false = auto (two cards share a page), true = the card takes a whole page
   bool relLock;      // ignore the controls while the fancoil is off
   bool extOn;        // use the temperature Home Assistant sends (when fresh) instead of the node's own sensor
   // radio link
@@ -39,6 +41,7 @@ struct Fancoil {
   uint32_t lastSeen;  // millis() of the last packet, 0 = nothing since boot
   float extT;         // temperature pushed by Home Assistant; NAN = none yet
   uint32_t extAt;     // millis() of the last push, 0 = none since boot
+  bool fake;          // dev only: a fake node made with the serial command K; never saved, never published
 };
 
 extern Fancoil fc[N_FC];
@@ -71,7 +74,10 @@ void fc_node_id(int i, char *out, size_t n);    // "fancoil-3A7F" from the MAC
 void fc_seen_text(int i, char *out, size_t n);  // "seen 2 h ago" / "no data yet"
 int fc_free_slot();                // first unpaired slot or -1
 int fc_paired_count();
-void fc_swap();                    // the two fancoils change places (order on Home); everything saved
+void fc_swap(int a, int b);        // two fancoils change places (order on Home); everything saved
+void fc_mirror_cycle(int i);       // Relations > Mirror: off -> the next other paired fancoil -> ... -> off
+void fc_fake(int slot, const char *name);  // dev: a fake paired fancoil in a free slot (never saved or published)
+void fc_unfake_all();              // dev: remove all fake fancoils
 void fc_pair(int i, const uint8_t mac[6]);
 void fc_set_key(int i, const uint8_t key[16]);
 void fc_unpair(int i);

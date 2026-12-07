@@ -23,7 +23,7 @@ bool espnow_pair_accept(int slot);      // pairs the candidate into this fancoil
 void espnow_unpair(int slot);           // tells the node to forget us and drops the link (call before fc_unpair)
 const NodeInfo *espnow_info(int slot);
 void espnow_set_name(int slot, const char *name);  // writes the fancoil name into the node
-void espnow_swap_slots();               // the two fancoils changed places (call after fc_swap())
+void espnow_swap_slots(int a, int b);   // two fancoils changed places (call with fc_swap())
 
 // dev helpers (serial)
 void espnow_set_log(bool on);

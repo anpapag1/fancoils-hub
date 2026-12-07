@@ -16,7 +16,7 @@ extern FcOut fc_out[];
 #define THERMO_HYST 0.5f  // degrees: heating starts this far below the setpoint, cooling this far above it
 
 int thermo_curve_speed(const Fancoil &f, float err);  // the speed (0 off .. 3 high) that the fan curve gives this far from the setpoint
-void thermo_swap();                              // the two fancoils changed places
+void thermo_swap(int a, int b);                              // the two fancoils changed places
 void thermo_tick();                              // call about once a second
 uint32_t thermo_rev();                           // grows when any output changes
 const char *thermo_status(int i);                // "Heating", "Cooling", "Fan", "Idle", "Off", "Offline", "No data"
