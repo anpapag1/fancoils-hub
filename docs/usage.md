@@ -9,12 +9,32 @@
   <img src="images/display-light.png" alt="Display" width="23%">
 </p>
 
-- **Home**: one card per fan coil with the name, the temperature, the target, a power button and a fan speed button. An
-  unpaired slot shows an outline with a hint, a node that stopped answering shows "Offline".
+- **Home**: one card per fan coil with the name, the temperature, the target, a power button and a fan speed button. A node that
+  stopped answering shows "Offline"; its card can still be swiped past, it just does not open. With three or more fan coils
+  Home becomes pages: swipe sideways, the dots under the cards show where you are (see [Several fan coils](#several-fan-coils)).
 - **Detail** (tap a card): temperature, target, mode (heat, cool, fan, auto), fan speed (auto, low, medium, high). Tap the name
   to rename the fan coil; the name is stored in the node.
 - **More** (from the detail screen): Relations, Schedule, Fan curve, Calibrate.
 - **Settings**: Connections (Fan coils, Wi-Fi and the MQTT link to Home Assistant), Display, Time, Local automations.
+
+## Several fan coils
+
+The hub holds up to six fan coils. How Home lays them out:
+
+- **One fan coil**: its card fills the screen.
+- **Two**: the cards sit side by side.
+- **Three or more**: the cards are grouped in pages, two cards per page by default. Swipe left and right; the dots under the cards
+  show the page. A single page shows no dots.
+
+Settings > Connections > Fan coils lists them. Tap a row to remove that fan coil (the node goes back to pairing mode and the ones
+after it move up). The button at the top right switches the list to reorder mode:
+
+- **Drag the handle** (the two bars on the right of a row) up or down to change the order. The number in front of the name is the
+  position on Home.
+- **Auto / Wide** (the pill next to the handle): Auto lets two cards share a page, Wide gives that card a whole page with the
+  controls laid out in a row.
+
+The Pair new fancoil button hides while all six slots are in use. Remove one to pair another.
 
 ## Thermostat
 

@@ -33,8 +33,8 @@ that reports the room temperature and switches the unit's fan and valves. Hub an
 need no Wi-Fi of their own.
 
 Everything that matters runs on the hub. There is no cloud, no app and no account. Home Assistant connects over MQTT and every fan
-coil shows up there as a normal `climate` device, but the thermostat does not depend on it. The hub has two fan coil slots
-(`N_FC` in `src/model.h`); the limit is that constant and the two-card layout of the Home screen.
+coil shows up there as a normal `climate` device, but the thermostat does not depend on it. The hub has six fan coil slots
+(`N_FC` in `src/model.h`). Six is the most ESP-NOW can hold as encrypted peers, and the Home screen pages through the cards.
 
 > **Note on the nodes:** this is a working prototype. The hub firmware is complete and has run against a real Home Assistant with
 > two Lolin32 Lite boards as nodes. The node firmware does not read a real sensor or switch real relays yet: the temperature comes
@@ -199,7 +199,6 @@ outputs and nothing in the radio protocol.
 - **Real sensor and relays:** a temperature sensor driver (DS18B20 or SHT31) and the relay wiring on the node, with minimum on and
   off times if the fan coil needs them.
 - **Node updates over the air:** the hub can update itself, the nodes cannot yet.
-- **More than two fan coils:** raise `N_FC` and give the Home screen a layout for more cards.
 - **Wiring guide and print notes:** a diagram for the node and settings for the wall case.
 
 ---

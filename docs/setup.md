@@ -76,7 +76,7 @@ A new node is named "Fancoil XXXX" after the last bytes of its MAC address. You 
 
 ## 5. Pair the node
 
-1. On the hub, open Settings > Connections > Fan coils > Pair new fancoil. The button only appears while a slot is free; with both slots used,
+1. On the hub, open Settings > Connections > Fan coils > Pair new fancoil. The button only appears while a slot is free; with all six slots used,
    remove one first (tap it in the list).
 2. On the node, press the BOOT button briefly. A node with no saved pairing already starts in pairing mode; the pairing window
    lasts 2 minutes, and a short press of BOOT opens it again.

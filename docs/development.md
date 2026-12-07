@@ -116,5 +116,4 @@ compiled in, and opens with the serial command `o`.
 
 - A temperature sensor driver and relay wiring in the node (see [hardware.md](hardware.md)).
 - Over-the-air updates for the nodes.
-- Support for more than two fan coils; the limit is `N_FC` in `src/model.h` and the screen layout.
 - Printing instructions for the case.
