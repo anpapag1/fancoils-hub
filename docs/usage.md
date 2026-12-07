@@ -50,9 +50,13 @@ temperature (heating: target minus room temperature; cooling: room temperature m
 | "Medium from" up to "High from" | medium |
 | "High from" or more | high |
 
-Open More > Fan curve and adjust the two values in 0.5 °C steps. "Medium from" goes from 0.5 to 4.5 °C, and "High from" is always at
-least 0.5 °C above it and at most 5.0 °C. The defaults are 1.0 °C and 2.0 °C. The coloured bar at the top shows the three zones to
-scale. Heating or cooling always starts on low, because it only starts once the room is 0.5 °C from the target.
+Open More > Fan curve. The screen is a graph: the horizontal axis is the distance from the target (0 to 6 °C), the vertical axis is the
+fan speed, and the curve is drawn as three blocks that get darker as the fan gets faster. Drag the two dots to move the steps:
+the lower dot sets "Medium from" and the upper dot sets "High from". They snap to 0.5 °C, and the values appear under the graph.
+
+"Medium from" goes from 0.5 to 4.5 °C. "High from" is always at least 0.5 °C above it and at most 5.0 °C; dragging "Medium from"
+past it pushes "High from" along. The defaults are 1.0 °C and 2.0 °C. Heating or cooling always starts on low, because it only starts
+once the room is 0.5 °C from the target.
 
 In Fan mode with the speed on Auto the distance is zero, so the fan runs on low. The settings are saved in the hub and survive updates.
 The curve is a set of steps, with no smoothing: a room that sits right on one of the distances can make the speed change back and forth.

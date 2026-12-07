@@ -46,8 +46,8 @@ coil shows up there as a normal `climate` device, but the thermostat does not de
 
 **Thermostat:** heat, cool, fan only and auto for each fan coil, with 0.5 °C hysteresis.
 
-**Fan curve:** on the Auto fan speed, the fan steps from low to medium to high as the room gets further from the target. You set
-the two distances for each fan coil on the hub.
+**Fan curve:** on the Auto fan speed, the fan steps from low to medium to high as the room gets further from the target. Each fan
+coil has its own curve, drawn as a graph on the hub with two dots you drag.
 
 **Schedules:** four weekly schedules per fan coil, each turning it on in heat mode or off at a set time on chosen days.
 

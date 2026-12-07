@@ -1331,74 +1331,111 @@ static void openSchedEditor(int idx) {
   go(scrSchedEdit, true);
 }
 
-// ---- Fan curve: fan speed on Auto by distance from the target ----
-static lv_obj_t *curveSeg[3], *curveMedVal, *curveHighVal;
+// ---- Fan curve: fan speed on Auto by distance from the target, drawn as a stepped graph with two draggable dots ----
+#define CURVE_X0 40      // plot area inside the graph box
+#define CURVE_W 250
+#define CURVE_TOP 6
+#define CURVE_H 96
+#define CURVE_AXIS 6.0f  // the x axis runs from 0 to this many degrees
+static lv_obj_t *curvePlot, *curveBar[3], *curveDot[2], *curveRead;
+static int curveX(float d) { return CURVE_X0 + (int)lroundf(d * CURVE_W / CURVE_AXIS); }
 static void curveShow() {
-  char b[12];
   Fancoil &f = fc[cur];
-  // widths in half degrees: low up to fanMed, medium up to fanHigh, high beyond (drawn as 2 degrees)
-  lv_obj_set_flex_grow(curveSeg[0], (uint8_t)lroundf(f.fanMed / FAN_CURVE_STEP));
-  lv_obj_set_flex_grow(curveSeg[1], (uint8_t)lroundf((f.fanHigh - f.fanMed) / FAN_CURVE_STEP));
-  lv_obj_set_flex_grow(curveSeg[2], 4);
-  snprintf(b, sizeof b, "%.1f°", f.fanMed);
-  lv_label_set_text(curveMedVal, b);
-  snprintf(b, sizeof b, "%.1f°", f.fanHigh);
-  lv_label_set_text(curveHighVal, b);
+  const int base = CURVE_TOP + CURVE_H;
+  const int x0 = curveX(0), xm = curveX(f.fanMed), xh = curveX(f.fanHigh), x1 = curveX(CURVE_AXIS);
+  const int h1 = CURVE_H / 3, h2 = CURVE_H * 2 / 3;
+  lv_obj_set_pos(curveBar[0], x0, base - h1);
+  lv_obj_set_size(curveBar[0], xm - x0, h1);
+  lv_obj_set_pos(curveBar[1], xm, base - h2);
+  lv_obj_set_size(curveBar[1], xh - xm, h2);
+  lv_obj_set_pos(curveBar[2], xh, CURVE_TOP);
+  lv_obj_set_size(curveBar[2], x1 - xh, CURVE_H);
+  lv_obj_set_pos(curveDot[0], xm - 14, base - (h1 + h2) / 2 - 14);
+  lv_obj_set_pos(curveDot[1], xh - 14, base - (h2 + CURVE_H) / 2 - 14);
+  char b[44];
+  snprintf(b, sizeof b, "Medium from %.1f°   High from %.1f°", f.fanMed, f.fanHigh);
+  lv_label_set_text(curveRead, b);
 }
-static void curveMedStep(float d) {
+static void curveSet(int which, float v) {  // 0 = the medium step, 1 = the high step
   Fancoil &f = fc[cur];
-  f.fanMed = constrain(f.fanMed + d, FAN_CURVE_STEP, FAN_CURVE_MAX - FAN_CURVE_STEP);
-  if (f.fanHigh < f.fanMed + FAN_CURVE_STEP) f.fanHigh = f.fanMed + FAN_CURVE_STEP;  // high stays above medium
+  float med = f.fanMed, high = f.fanHigh;
+  if (which == 0) {
+    med = constrain(v, FAN_CURVE_STEP, FAN_CURVE_MAX - FAN_CURVE_STEP);
+    if (high < med + FAN_CURVE_STEP) high = med + FAN_CURVE_STEP;  // high stays above medium
+  } else {
+    high = constrain(v, med + FAN_CURVE_STEP, FAN_CURVE_MAX);
+  }
+  if (med == f.fanMed && high == f.fanHigh) return;
+  f.fanMed = med;
+  f.fanHigh = high;
   model_touch(cur);
   curveShow();
 }
-static void curveHighStep(float d) {
-  Fancoil &f = fc[cur];
-  f.fanHigh = constrain(f.fanHigh + d, f.fanMed + FAN_CURVE_STEP, FAN_CURVE_MAX);
-  model_touch(cur);
-  curveShow();
-}
-static lv_obj_t *curveRow(lv_obj_t *parent, const char *title, lv_event_cb_t minusCb, lv_event_cb_t plusCb, lv_obj_t **val) {
-  lv_obj_t *r = node(parent, LV_PCT(100), 46);
-  flex(r, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 6);
-  lv_obj_t *t = lbl(r, title, &font_t15, ON_SURF);
-  lv_obj_set_flex_grow(t, 1);
-  lv_obj_t *m = button(r, 54, 42, 0);
-  paint(m, T_HIGHEST, ON_SURF, 18, true);
-  lbl(m, IC_MINUS, &font_i22);
-  lv_obj_add_event_cb(m, minusCb, LV_EVENT_CLICKED, NULL);
-  *val = lbl(r, "", &font_t18, ON_SURF);
-  lv_obj_set_width(*val, 52);
-  lv_obj_set_style_text_align(*val, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_t *pl = button(r, 54, 42, 0);
-  paint(pl, PRIMARY, ON_PRIMARY, 18, false);
-  lbl(pl, IC_PLUS, &font_i22);
-  lv_obj_add_event_cb(pl, plusCb, LV_EVENT_CLICKED, NULL);
-  return r;
+static void curveDrag(lv_event_t *e) {
+  lv_indev_t *in = lv_indev_active();
+  if (!in) return;
+  lv_point_t p;
+  lv_indev_get_point(in, &p);
+  lv_area_t a;
+  lv_obj_get_coords(curvePlot, &a);
+  float d = (p.x - a.x1 - CURVE_X0) * CURVE_AXIS / CURVE_W;
+  curveSet((int)(intptr_t)lv_event_get_user_data(e), roundf(d / FAN_CURVE_STEP) * FAN_CURVE_STEP);  // snaps to the steps
 }
 static void buildCurve() {
   scrCurve_ = newScreen();
   lv_obj_set_style_pad_row(scrCurve, 6, 0);
   backBar(scrCurve, "Fan curve", fc[cur].name, toMoreBack);
-  lv_obj_t *bar = node(scrCurve, LV_PCT(100), 38);  // the curve: three zones, low / medium / high, by distance from the target
-  flex(bar, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 3);
-  static const char *names[3] = {"Low", "Med", "High"};
-  for (int i = 0; i < 3; i++) {
-    curveSeg[i] = node(bar, 0, LV_PCT(100));
-    if (i == 0) paint(curveSeg[i], T_HIGH, ON_VAR, 12, true);
-    else if (i == 1) paint(curveSeg[i], T_HIGHEST, ON_SURF, 12, true);
-    else paint(curveSeg[i], PRIMARY, ON_PRIMARY, 12, false);
-    flex(curveSeg[i], LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_t *l = lbl(curveSeg[i], names[i], &font_t13);
-    lv_obj_set_width(l, LV_PCT(100));
-    lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
-    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  const int base = CURVE_TOP + CURVE_H;
+  curvePlot = node(scrCurve, LV_PCT(100), base + 22);
+  for (int k = 0; k <= 3; k++) {  // grid: the baseline and one line per speed level
+    lv_obj_t *g = node(curvePlot, CURVE_W, 1);
+    lv_obj_set_pos(g, CURVE_X0, base - CURVE_H * k / 3);
+    lv_obj_set_style_bg_color(g, C(OUTLINE_V), 0);
+    lv_obj_set_style_bg_opa(g, k == 0 ? LV_OPA_COVER : LV_OPA_50, 0);
   }
-  curveRow(scrCurve, "Medium from", [](lv_event_t *) { curveMedStep(-FAN_CURVE_STEP); }, [](lv_event_t *) { curveMedStep(FAN_CURVE_STEP); }, &curveMedVal);
-  curveRow(scrCurve, "High from", [](lv_event_t *) { curveHighStep(-FAN_CURVE_STEP); }, [](lv_event_t *) { curveHighStep(FAN_CURVE_STEP); }, &curveHighVal);
-  lv_obj_t *cap = captionLbl(scrCurve, "Fan speed on Auto, by degrees from the target. Starts on Low.");
+  static const char *lvl[3] = {"Low", "Med", "High"};
+  for (int k = 1; k <= 3; k++) {  // speed names, one per row
+    lv_obj_t *l = lbl(curvePlot, lvl[k - 1], &font_t12, ON_VAR);
+    lv_obj_set_width(l, 34);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_pos(l, 0, base - CURVE_H * (2 * k - 1) / 6 - 7);
+  }
+  for (int d = 0; d <= (int)CURVE_AXIS; d++) {  // degrees from the target
+    char t[6];
+    snprintf(t, sizeof t, "%d°", d);
+    lv_obj_t *l = lbl(curvePlot, t, &font_t12, ON_VAR);
+    lv_obj_set_width(l, 28);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(l, curveX((float)d) - 14, base + 4);
+  }
+  for (int i = 0; i < 3; i++) {  // the steps: a darker block for a faster fan
+    curveBar[i] = node(curvePlot, 0, 0);
+    lv_obj_set_style_bg_color(curveBar[i], C(PRIMARY), 0);
+    lv_obj_set_style_bg_opa(curveBar[i], i == 0 ? LV_OPA_30 : i == 1 ? LV_OPA_60 : LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(curveBar[i], 4, 0);
+  }
+  for (int i = 0; i < 2; i++) {  // the dots on the two risers
+    lv_obj_t *dot = lv_obj_create(curvePlot);
+    lv_obj_remove_style_all(dot);
+    lv_obj_remove_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(dot, 28, 28);
+    lv_obj_set_ext_click_area(dot, 12);
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(dot, C(ON_SURF), 0);
+    lv_obj_set_style_bg_color(dot, C(ON_VAR), LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(dot, 3, 0);
+    lv_obj_set_style_border_color(dot, C(PRIMARY), 0);
+    lv_obj_add_event_cb(dot, curveDrag, LV_EVENT_PRESSING, (void *)(intptr_t)i);
+    curveDot[i] = dot;
+  }
+  curveRead = lbl(scrCurve, "", &font_t14, ON_SURF);
+  lv_obj_set_width(curveRead, LV_PCT(100));
+  lv_obj_set_style_text_align(curveRead, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_t *cap = captionLbl(scrCurve, "Drag the dots. Distance from the target.");
   lv_obj_set_width(cap, LV_PCT(100));
-  lv_label_set_long_mode(cap, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_align(cap, LV_TEXT_ALIGN_CENTER, 0);
   curveShow();
 }
 
