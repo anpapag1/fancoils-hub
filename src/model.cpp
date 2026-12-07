@@ -18,13 +18,13 @@ static uint32_t rev = 0;
 
 static void key(char *k, char c, int i) { snprintf(k, 4, "%c%d", c, i); }
 
-// The fan curve. Default: four points, low at 1.0, medium at 1.5 and 2.0 and high at 2.5 degrees from the setpoint. The fan runs the speed
-// of the row at or above the line, so it stays on low up to 1.0, runs medium from 1.0 and high from 2.0 degrees from the setpoint.
+// The fan curve. Default: two points, off at 0.4 degrees from the setpoint and high at 2.7. The fan runs the speed of the row at or above
+// the line, so it is off up to 0.4, then takes low, medium and high on the way up: low from 0.5, medium from 1.2 and high from 2.0.
 static void curveDefault(Fancoil &f) {
-  const float x[4] = {1.0f, 1.5f, 2.0f, 2.5f};
-  const uint8_t l[4] = {1, 2, 2, 3};
-  f.fanN = 4;
-  for (int j = 0; j < FAN_PTS; j++) { f.fanX[j] = j < 4 ? x[j] : FAN_CURVE_MAX; f.fanL[j] = j < 4 ? l[j] : 3; }
+  const float x[2] = {0.4f, 2.7f};
+  const uint8_t l[2] = {0, 3};
+  f.fanN = 2;
+  for (int j = 0; j < FAN_PTS; j++) { f.fanX[j] = j < 2 ? x[j] : FAN_CURVE_MAX; f.fanL[j] = j < 2 ? l[j] : 3; }
 }
 static void curveFix(Fancoil &f) {  // whatever was stored has to follow the rules: 1..FAN_PTS points, in order, FAN_CURVE_GAP apart
   f.fanN = constrain(f.fanN, 1, FAN_PTS);

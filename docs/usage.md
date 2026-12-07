@@ -45,8 +45,8 @@ The fan curve decides the fan speed while the fan is on Auto. It is a line graph
 distance from the target (heating: target minus room temperature; cooling: room temperature minus target), from 0 to 6 °C. The
 vertical axis has four rows: Off, Low, Med and High.
 
-Open More > Fan curve. The line runs through the dots; it is flat before the first dot and after the last one. A new fan coil has four
-dots: Low at 1.0 °C, Med at 1.5 °C, Med at 2.0 °C and High at 2.5 °C.
+Open More > Fan curve. The line runs through the dots; it is flat before the first dot and after the last one. A new fan coil has two
+dots: Off at 0.4 °C and High at 2.7 °C, a straight rise between them.
 
 - **Move a dot.** Drag it. Sideways sets the distance from the target at which the dot sits: dots snap to 0.1 °C, stay at least 0.5 °C
   apart and keep their order. Up or down puts it on the nearest of the four rows, so you can put two dots on the same row, make the
@@ -59,8 +59,9 @@ dots: Low at 1.0 °C, Med at 1.5 °C, Med at 2.0 °C and High at 2.5 °C.
 a row, the fan takes the next row up; going down, it keeps a row until the line touches the next one below. So on a rise from Off to High
 the fan runs Off until the first dot, then Low until the line touches the Low row, Med until it touches the Med row, and High after that.
 The graph tints each zone behind the line, darker for a faster fan, so the edges of the tint show where the speed changes. The default
-curve keeps the fan on Low up to 1.0 °C, on Med from 1.0 to 2.0 °C and on High beyond 2.0 °C from the target. Heating and cooling still
-start once the room is 0.5 °C from the target, and a dot on Off means the fan stays stopped at that distance while the valve can be open.
+curve keeps the fan off up to 0.4 °C from the target, on Low up to about 1.1 °C, on Med up to about 1.9 °C and on High beyond that.
+Heating and cooling still start once the room is 0.5 °C from the target, and a dot on Off means the fan stays stopped at that distance
+while the valve can be open.
 
 In Fan mode with the speed on Auto the distance is zero, and the fan always runs, on at least low. The curve is saved in the hub and
 survives updates. It decides in steps, with no smoothing: a room that sits right on a switch point can make the speed change back and
