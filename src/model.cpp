@@ -18,12 +18,13 @@ static uint32_t rev = 0;
 
 static void key(char *k, char c, int i) { snprintf(k, 4, "%c%d", c, i); }
 
-// The fan curve. Default: three points, low at 0.5, medium at 1.0 and high at 2.0 degrees from the setpoint; the fan changes speed where
-// the line touches a speed row, so it goes to medium 1.0 and to high 2.0 degrees from the setpoint.
+// The fan curve. Default: four points, low at 1.0, medium at 1.5 and 2.0 and high at 2.5 degrees from the setpoint. The fan runs the speed
+// of the row at or above the line, so it stays on low up to 1.0, runs medium from 1.0 and high from 2.0 degrees from the setpoint.
 static void curveDefault(Fancoil &f) {
-  const float x[3] = {0.5f, 1.0f, 2.0f};
-  f.fanN = 3;
-  for (int j = 0; j < FAN_PTS; j++) { f.fanX[j] = j < 3 ? x[j] : FAN_CURVE_MAX; f.fanL[j] = j < 3 ? j + 1 : 3; }
+  const float x[4] = {1.0f, 1.5f, 2.0f, 2.5f};
+  const uint8_t l[4] = {1, 2, 2, 3};
+  f.fanN = 4;
+  for (int j = 0; j < FAN_PTS; j++) { f.fanX[j] = j < 4 ? x[j] : FAN_CURVE_MAX; f.fanL[j] = j < 4 ? l[j] : 3; }
 }
 static void curveFix(Fancoil &f) {  // whatever was stored has to follow the rules: 1..FAN_PTS points, in order, FAN_CURVE_GAP apart
   f.fanN = constrain(f.fanN, 1, FAN_PTS);
@@ -54,13 +55,17 @@ static void load(int i) {
     f.fanN = blob[0];
     for (int j = 0; j < FAN_PTS; j++) f.fanL[j] = blob[1 + j];
     memcpy(f.fanX, blob + 1 + FAN_PTS, 4 * FAN_PTS);
-  } else {  // the three-point curve of the earlier firmware
-    char k2[4];
-    key(k2, 'v', i); f.fanX[0] = mp.getFloat(k2, f.fanX[0]);
-    key(k2, 'w', i); f.fanX[1] = mp.getFloat(k2, f.fanX[1]);
-    key(k2, 'x', i); f.fanX[2] = mp.getFloat(k2, f.fanX[2]);
-    key(k2, 'q', i); uint8_t b = mp.getUChar(k2, 0x39);
-    for (int j = 0; j < 3; j++) f.fanL[j] = (b >> (2 * j)) & 3;
+  } else {
+    char kv[4], kw[4], kx[4], kq[4];
+    key(kv, 'v', i); key(kw, 'w', i); key(kx, 'x', i); key(kq, 'q', i);
+    if (mp.isKey(kv) && mp.isKey(kw) && mp.isKey(kx)) {  // the three-point curve of the earlier firmware
+      f.fanN = 3;
+      f.fanX[0] = mp.getFloat(kv, 0.5f);
+      f.fanX[1] = mp.getFloat(kw, 1.5f);
+      f.fanX[2] = mp.getFloat(kx, 2.5f);
+      uint8_t b = mp.getUChar(kq, 0x39);
+      for (int j = 0; j < 3; j++) f.fanL[j] = (b >> (2 * j)) & 3;
+    }
   }
   curveFix(f);
   key(k, 'c', i); f.calOffset = constrain(mp.getFloat(k, 0.0f), -5.0f, 5.0f);
