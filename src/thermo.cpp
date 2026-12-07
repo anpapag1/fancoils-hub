@@ -11,11 +11,19 @@ static uint32_t rev = 0;
 uint32_t thermo_rev() { return rev; }
 const char *thermo_status(int i) { return status[i] ? status[i] : "Off"; }
 
-// Fan speed on Auto follows the fan curve of the fancoil: a line that is low up to fanX[0], rises to medium at fanX[1] and to high
-// at fanX[2], then stays high. The fan has three speeds, so it takes the one nearest to the line: the switches sit halfway up each rise.
+// Fan speed on Auto follows the fan curve of the fancoil: a line through three points (distance from the setpoint, speed line), flat
+// before the first and after the last. The fan has off and three speeds, so it takes the one nearest to the line: with points on
+// neighbouring lines the switch sits halfway between them.
+static float curveLevel(const Fancoil &f, float err) {  // 0 = off .. 3 = high, interpolated along the line
+  if (err <= f.fanX[0]) return f.fanL[0];
+  for (int i = 0; i < 2; i++)
+    if (err <= f.fanX[i + 1]) return f.fanL[i] + (f.fanL[i + 1] - f.fanL[i]) * (err - f.fanX[i]) / (f.fanX[i + 1] - f.fanX[i]);
+  return f.fanL[2];
+}
 static uint8_t pickFan(const Fancoil &f, float err) {
   if (f.fan != 0) return f.fan;  // a fixed speed was chosen
-  return err < (f.fanX[0] + f.fanX[1]) / 2 ? 1 : err < (f.fanX[1] + f.fanX[2]) / 2 ? 2 : 3;
+  int s = (int)floorf(curveLevel(f, err) + 0.5f);
+  return s < 0 ? 0 : s > 3 ? 3 : s;  // 0 = the fan is off (the heating or cooling valve can still be open)
 }
 
 static void evaluate(int i) {
@@ -55,7 +63,7 @@ static void evaluate(int i) {
           break;
       }
       dir[i] = d;
-      if (f.mode == 2) { o.action = ACT_FAN; o.fan = pickFan(f, 0); st = "Fan"; }
+      if (f.mode == 2) { o.action = ACT_FAN; o.fan = pickFan(f, 0); if (o.fan == 0) o.fan = 1; st = "Fan"; }  // fan only mode always runs the fan
       else if (d == ACT_HEAT) { o.action = ACT_HEAT; o.fan = pickFan(f, hsp - t); st = "Heating"; }
       else if (d == ACT_COOL) { o.action = ACT_COOL; o.fan = pickFan(f, t - sp); st = "Cooling"; }
       else st = "Idle";

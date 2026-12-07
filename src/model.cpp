@@ -32,6 +32,7 @@ static void load(int i) {
   key(k, 'v', i); f.fanX[0] = constrain(mp.getFloat(k, FAN_X0_DEFAULT), 0.0f, FAN_CURVE_MAX - 2 * FAN_CURVE_GAP);
   key(k, 'w', i); f.fanX[1] = constrain(mp.getFloat(k, FAN_X1_DEFAULT), f.fanX[0] + FAN_CURVE_GAP, FAN_CURVE_MAX - FAN_CURVE_GAP);
   key(k, 'x', i); f.fanX[2] = constrain(mp.getFloat(k, FAN_X2_DEFAULT), f.fanX[1] + FAN_CURVE_GAP, FAN_CURVE_MAX);
+  key(k, 'q', i); { uint8_t b = mp.getUChar(k, FAN_L_DEFAULT); for (int j = 0; j < 3; j++) f.fanL[j] = (b >> (2 * j)) & 3; }
   key(k, 'c', i); f.calOffset = constrain(mp.getFloat(k, 0.0f), -5.0f, 5.0f);
   key(k, 'k', i); f.hasKey = mp.getBytes(k, f.key, 16) == 16;
   if (!f.hasKey) memset(f.key, 0, 16);
@@ -57,6 +58,7 @@ static void save(int i) {
   key(k, 'v', i); mp.putFloat(k, f.fanX[0]);
   key(k, 'w', i); mp.putFloat(k, f.fanX[1]);
   key(k, 'x', i); mp.putFloat(k, f.fanX[2]);
+  key(k, 'q', i); mp.putUChar(k, f.fanL[0] | (f.fanL[1] << 2) | (f.fanL[2] << 4));
   key(k, 'c', i); mp.putFloat(k, f.calOffset);
   key(k, 'k', i); mp.putBytes(k, f.key, 16);
   key(k, 'r', i); mp.putUChar(k, (f.relMirror ? 1 : 0) | (f.relLock ? 4 : 0));

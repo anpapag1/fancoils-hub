@@ -22,7 +22,8 @@ struct Fancoil {
   uint8_t mode;  // 0 heat, 1 cool, 2 fan, 3 auto
   uint8_t fan;   // 0 auto, 1 low, 2 med, 3 high
   // per-fancoil options (More screen)
-  float fanX[3];     // fan curve (fan speed on Auto): how far from the setpoint (degrees) the curve leaves low, reaches medium and reaches high
+  float fanX[3];     // fan curve (fan speed on Auto): three points on a line; how far from the setpoint (degrees) each one is ...
+  uint8_t fanL[3];   // ... and which speed line it sits on (0 off, 1 low, 2 medium, 3 high). The line is flat before the first and after the last point
   float calOffset;  // added to the measured temperature (shown and used for control)
   bool relMirror;    // copy on/mode/target/fan from the other fancoil
   bool relLock;      // ignore the controls while the fancoil is off
@@ -40,8 +41,9 @@ struct Fancoil {
 
 extern Fancoil fc[N_FC];
 #define FAN_CURVE_STEP 0.1f    // the fan curve points move in these steps ...
-#define FAN_CURVE_GAP 0.3f     // ... stay at least this far apart ...
-#define FAN_CURVE_MAX 6.0f     // ... and fanX[2] can be at most this far from the setpoint
+#define FAN_CURVE_GAP 0.5f     // ... stay at least this far apart ...
+#define FAN_CURVE_MAX 6.0f     // ... and the last one can be at most this far from the setpoint
+#define FAN_L_DEFAULT 0x39     // levels 1, 2, 3 (low, medium, high) packed two bits each
 #define FAN_X0_DEFAULT 0.5f    // defaults: the fan switches to medium 1.0 and to high 2.0 degrees from the setpoint
 #define FAN_X1_DEFAULT 1.5f
 #define FAN_X2_DEFAULT 2.5f
