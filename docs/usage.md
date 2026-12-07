@@ -13,7 +13,7 @@
   unpaired slot shows an outline with a hint, a node that stopped answering shows "Offline".
 - **Detail** (tap a card): temperature, target, mode (heat, cool, fan, auto), fan speed (auto, low, medium, high). Tap the name
   to rename the fan coil; the name is stored in the node.
-- **More** (from the detail screen): Relations, Schedule, Eco mode, Calibrate.
+- **More** (from the detail screen): Relations, Schedule, Fan curve, Calibrate.
 - **Settings**: Fan coils, Home Assistant, Display, Time, Local automations.
 
 ## Thermostat
@@ -28,13 +28,34 @@ but it does not run the control loop.
 | Fan | Fan only, at the chosen speed |
 | Auto | Heats or cools, whichever the room needs, with the same thresholds |
 
-With the fan speed set to auto, the fan runs on low when the temperature is less than 1 °C from the target, on medium
-between 1 and 2 °C, and on high beyond 2 °C. A fixed speed overrides that.
+With the fan speed set to auto, the fan follows the fan curve (below). A fixed speed (low, medium or high) overrides it.
 
 The target range is 10 to 30 °C in 0.5 °C steps. The hysteresis is `THERMO_HYST` in `src/thermo.h`.
 
 A fan coil whose node is offline is held off. With no temperature reading at all (a new node, or a sensor failure) the
 status reads "No data" and the outputs stay off.
+
+## Fan curve
+
+<p>
+  <img src="images/fancurve-light.png" alt="Fan curve" width="31%">
+</p>
+
+The fan curve decides the fan speed while the fan is on Auto. It is a set of two distances, per fan coil, measured from the target
+temperature (heating: target minus room temperature; cooling: room temperature minus target):
+
+| Distance from the target | Fan speed |
+|---|---|
+| less than "Medium from" | low |
+| "Medium from" up to "High from" | medium |
+| "High from" or more | high |
+
+Open More > Fan curve and adjust the two values in 0.5 °C steps. "Medium from" goes from 0.5 to 4.5 °C, and "High from" is always at
+least 0.5 °C above it and at most 5.0 °C. The defaults are 1.0 °C and 2.0 °C. The coloured bar at the top shows the three zones to
+scale. Heating or cooling always starts on low, because it only starts once the room is 0.5 °C from the target.
+
+In Fan mode with the speed on Auto the distance is zero, so the fan runs on low. The settings are saved in the hub and survive updates.
+The curve is a set of steps, with no smoothing: a room that sits right on one of the distances can make the speed change back and forth.
 
 ## Temperature source
 
@@ -46,14 +67,11 @@ See [home-assistant.md](home-assistant.md) for how to send the value.
 
 ## Local automations
 
-Schedules and Eco mode are the hub's local automations. The switch under Settings > Local automations turns both on or off
-at once. While it is off, both are greyed out on the More screen and do nothing; the thermostats keep working.
+Schedules are the hub's local automation. The switch under Settings > Local automations turns them on or off. While it is off, the
+Schedule tile on the More screen is greyed out and no schedule runs; the thermostats and the fan curve keep working.
 
 **Schedule.** Four entries per fan coil. Each has a time, a set of weekdays and an action: power on in heat mode, or power off. Schedules
 run on the hub's clock, which it sets over NTP once it is on Wi-Fi (time zone under Settings > Time).
-
-**Eco mode.** Per fan coil. While on, it caps the heating setpoint (default 18 °C) and the fan speed (default low). Cooling uses
-the target as set.
 
 ## Relations
 
@@ -74,5 +92,5 @@ follow within about a minute. The hub marks a node offline after 35 seconds of s
 
 ## Without Home Assistant
 
-The hub works on its own. Leave the MQTT broker empty: the thermostat, schedules, Eco mode and the nodes keep running, and only the
+The hub works on its own. Leave the MQTT broker empty: the thermostat, fan curve, schedules and the nodes keep running, and only the
 Home Assistant integration is missing. Without Wi-Fi the clock is not set, so schedules do not run.

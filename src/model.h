@@ -22,10 +22,9 @@ struct Fancoil {
   uint8_t mode;  // 0 heat, 1 cool, 2 fan, 3 auto
   uint8_t fan;   // 0 auto, 1 low, 2 med, 3 high
   // per-fancoil options (More screen)
-  bool ecoOn;
-  float ecoTarget;   // eco caps the heating setpoint here
-  uint8_t ecoFan;    // eco caps the fan speed here (0 = no cap)
-  float calOffset;   // added to the measured temperature (shown and used for control)
+  float fanMed;      // fan curve (fan speed on Auto): medium from this many degrees away from the setpoint ...
+  float fanHigh;     // ... and high from this many (always at least FAN_CURVE_STEP above fanMed); below fanMed it runs on low
+  float calOffset;  // added to the measured temperature (shown and used for control)
   bool relMirror;    // copy on/mode/target/fan from the other fancoil
   bool relLock;      // ignore the controls while the fancoil is off
   bool extOn;        // use the temperature Home Assistant sends (when fresh) instead of the node's own sensor
@@ -41,7 +40,12 @@ struct Fancoil {
 };
 
 extern Fancoil fc[N_FC];
-extern bool g_localAuto;   // "Local automations": false = schedules and Eco mode are off (the thermostats and their auto mode keep working)
+#define FAN_CURVE_STEP 0.5f    // the fan curve thresholds move in these steps ...
+#define FAN_CURVE_MAX 5.0f     // ... and fanHigh can be at most this far from the setpoint
+#define FAN_MED_DEFAULT 1.0f
+#define FAN_HIGH_DEFAULT 2.0f
+
+extern bool g_localAuto;   // "Local automations": false = schedules are off (the thermostats and their auto mode keep working)
 extern char g_broker[40];  // MQTT "host:port"
 extern char g_mqttUser[32], g_mqttPass[48];  // MQTT login (typed on the CYD, kept only in its NVS)
 extern bool g_mqttDiscovery;  // publish Home Assistant discovery

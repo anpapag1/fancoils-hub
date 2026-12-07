@@ -13,7 +13,7 @@ hub's flash and are not part of the firmware.
 
 | Entity | Type | Meaning |
 |---|---|---|
-| Local automations | `switch` | Schedules and Eco mode on or off (same as Settings > Local automations) |
+| Local automations | `switch` | Schedules on or off (same as Settings > Local automations) |
 | Dark mode | `switch` | ON = dark theme, OFF = light theme. Follows the setting on the hub in both directions. Category: configuration |
 | LED | `light` | The board's RGB LED: on or off, brightness and RGB colour |
 

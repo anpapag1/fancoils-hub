@@ -58,12 +58,12 @@ static const char *FAN_SHORT[4] = {"Auto", "Low", "Med", "High"};  // Home card 
 
 static lv_obj_t *scrHome, *scrDetail, *scrMore, *scrSettings;  // core screens: always alive
 // every other screen is built when it opens and deleted when it is left (heap budget); use the scrXxx names
-static lv_obj_t *scrDisplay_, *scrRelations_, *scrSchedule_, *scrSchedEdit_, *scrEco_, *scrCalib_, *scrEspNow_, *scrPairSearch_, *scrPairFound_, *scrHA_, *scrWifi_, *scrText_, *scrTime_;
+static lv_obj_t *scrDisplay_, *scrRelations_, *scrSchedule_, *scrSchedEdit_, *scrCurve_, *scrCalib_, *scrEspNow_, *scrPairSearch_, *scrPairFound_, *scrHA_, *scrWifi_, *scrText_, *scrTime_;
 static void buildDisplay();
 static void buildRelations();
 static void buildSchedule();
 static void buildSchedEdit();
-static void buildEco();
+static void buildCurve();
 static void buildCalib();
 static void buildEspNow();
 static void buildPairSearch();
@@ -77,7 +77,7 @@ static lv_obj_t *getScr(lv_obj_t **slot, void (*b)()) { if (!*slot) b(); return 
 #define scrRelations getScr(&scrRelations_, buildRelations)
 #define scrSchedule getScr(&scrSchedule_, buildSchedule)
 #define scrSchedEdit getScr(&scrSchedEdit_, buildSchedEdit)
-#define scrEco getScr(&scrEco_, buildEco)
+#define scrCurve getScr(&scrCurve_, buildCurve)
 #define scrCalib getScr(&scrCalib_, buildCalib)
 #define scrEspNow getScr(&scrEspNow_, buildEspNow)
 #define scrPairSearch getScr(&scrPairSearch_, buildPairSearch)
@@ -86,7 +86,7 @@ static lv_obj_t *getScr(lv_obj_t **slot, void (*b)()) { if (!*slot) b(); return 
 #define scrWifi getScr(&scrWifi_, buildWifi)
 #define scrText getScr(&scrText_, buildText)
 #define scrTime getScr(&scrTime_, buildTime)
-static lv_obj_t **const LAZY_SLOTS[] = {&scrDisplay_, &scrRelations_, &scrSchedule_, &scrSchedEdit_, &scrEco_, &scrCalib_, &scrEspNow_, &scrPairSearch_, &scrPairFound_, &scrHA_, &scrWifi_, &scrText_, &scrTime_};
+static lv_obj_t **const LAZY_SLOTS[] = {&scrDisplay_, &scrRelations_, &scrSchedule_, &scrSchedEdit_, &scrCurve_, &scrCalib_, &scrEspNow_, &scrPairSearch_, &scrPairFound_, &scrHA_, &scrWifi_, &scrText_, &scrTime_};
 static void screenGone(lv_obj_t *s);
 static void dialogShow(const char *title, const char *bodyText, const char *cancelL, const char *okL, void (*ok)(), void (*cancel)());
 static lv_obj_t *homeClock = NULL, *setTimeSub = NULL, *timeList = NULL, *timeSub = NULL;  // clock labels (Home, Settings, Time screen)
@@ -188,9 +188,8 @@ static void go(lv_obj_t *scr, bool /*forward*/) {
 // ---- Home ----
 static lv_obj_t *espSub = NULL;  // Settings > ESP-NOW subtitle
 static lv_obj_t *homeHint = NULL;  // shown on Home while no fancoil is paired
-static lv_obj_t *moreTile[4], *moreNote[4];  // More tiles; Schedule and Eco mode go grey while Local automations is off
+static lv_obj_t *moreTile[4], *moreNote[4];  // More tiles; Schedule goes grey while Local automations is off
 static lv_obj_t *autoRowSw = NULL, *autoRowSub = NULL;  // Settings > Local automations switch and its subtitle
-static lv_obj_t *ecoStep = NULL, *ecoFanRow = NULL;  // Eco screen controls (dimmed while Eco is off)
 
 struct CardW { lv_obj_t *card, *name, *temp, *modeIcon, *target, *power, *fanBtn, *fanLbl; };
 static CardW cw[2];
@@ -203,14 +202,13 @@ static void refreshAll() {
   if (homeHint) { if (fc_paired_count() == 0) lv_obj_remove_flag(homeHint, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(homeHint, LV_OBJ_FLAG_HIDDEN); }
   if (autoRowSw) {  // Home Assistant can flip this too
     setState(autoRowSw, LV_STATE_CHECKED, g_localAuto);
-    const char *as = g_localAuto ? "Schedules and Eco mode run" : "Schedules and Eco mode paused";
+    const char *as = g_localAuto ? "Schedules run" : "Schedules paused";
     if (autoRowSub && strcmp(lv_label_get_text(autoRowSub), as)) lv_label_set_text(autoRowSub, as);
   }
-  for (int k = 1; k <= 2; k++) {  // Schedule and Eco mode are local automations: not available while they are off
-    if (!moreTile[k]) continue;
-    lv_obj_set_style_opa(moreTile[k], g_localAuto ? LV_OPA_COVER : LV_OPA_50, 0);
-    if (g_localAuto) { lv_obj_add_flag(moreTile[k], LV_OBJ_FLAG_CLICKABLE); lv_obj_add_flag(moreNote[k], LV_OBJ_FLAG_HIDDEN); }
-    else { lv_obj_remove_flag(moreTile[k], LV_OBJ_FLAG_CLICKABLE); lv_obj_remove_flag(moreNote[k], LV_OBJ_FLAG_HIDDEN); }
+  if (moreTile[1]) {  // Schedule is a local automation: not available while they are off
+    lv_obj_set_style_opa(moreTile[1], g_localAuto ? LV_OPA_COVER : LV_OPA_50, 0);
+    if (g_localAuto) { lv_obj_add_flag(moreTile[1], LV_OBJ_FLAG_CLICKABLE); lv_obj_add_flag(moreNote[1], LV_OBJ_FLAG_HIDDEN); }
+    else { lv_obj_remove_flag(moreTile[1], LV_OBJ_FLAG_CLICKABLE); lv_obj_remove_flag(moreNote[1], LV_OBJ_FLAG_HIDDEN); }
   }
   for (int i = 0; i < 2; i++) {
     CardW &c = cw[i]; Fancoil &f = fc[i];
@@ -451,8 +449,8 @@ static void buildMore() {
   lbl(tt, "More", &font_t16, ON_SURF);
   lbl(tt, "Options", &font_t12, ON_VAR);
 
-  const char *names[4] = {"Relations", "Schedule", "Eco mode", "Calibrate"};
-  const char *icons[4] = {IC_LINK, IC_CLOCK, IC_ECO, IC_THERMO};
+  const char *names[4] = {"Relations", "Schedule", "Fan curve", "Calibrate"};
+  const char *icons[4] = {IC_LINK, IC_CLOCK, IC_FAN, IC_THERMO};
   for (int r = 0; r < 2; r++) {
     lv_obj_t *row = node(scrMore, LV_PCT(100), 0);
     lv_obj_set_flex_grow(row, 1);
@@ -539,7 +537,7 @@ static void buildSettings() {
   setTimeSub = lv_obj_get_child(lv_obj_get_child(rt, 1), 1);
   lbl(rt, IC_CHEV, &font_i22, ON_VAR);
   lv_obj_add_event_cb(rt, [](lv_event_t *) { go(scrTime, true); }, LV_EVENT_CLICKED, NULL);
-  lv_obj_t *r3 = settingRow(list, IC_BOLT, "Local automations", g_localAuto ? "Schedules and Eco mode run" : "Schedules and Eco mode paused");
+  lv_obj_t *r3 = settingRow(list, IC_BOLT, "Local automations", g_localAuto ? "Schedules run" : "Schedules paused");
   autoRowSub = lv_obj_get_child(lv_obj_get_child(r3, 1), 1);
   lv_obj_t *sw = lv_switch_create(r3);
   autoRowSw = sw;
@@ -1176,7 +1174,7 @@ static void openTile(lv_event_t *e) {
   int i = (int)(intptr_t)lv_event_get_user_data(e);
   if (i == 0) go(scrRelations, true);
   else if (i == 1) go(scrSchedule, true);
-  else if (i == 2) go(scrEco, true);
+  else if (i == 2) go(scrCurve, true);
   else go(scrCalib, true);
 }
 static void toMoreBack(lv_event_t *) { go(scrMore, false); }
@@ -1333,35 +1331,75 @@ static void openSchedEditor(int idx) {
   go(scrSchedEdit, true);
 }
 
-// ---- Eco ----
-static lv_obj_t *ecoVal, *ecoFanBtns[4];
-static void ecoShow() {
+// ---- Fan curve: fan speed on Auto by distance from the target ----
+static lv_obj_t *curveSeg[3], *curveMedVal, *curveHighVal;
+static void curveShow() {
   char b[12];
-  lv_opa_t eo = fc[cur].ecoOn ? LV_OPA_COVER : LV_OPA_50;  // the limits only count while Eco is on
-  if (ecoStep) lv_obj_set_style_opa(ecoStep, eo, 0);
-  if (ecoFanRow) lv_obj_set_style_opa(ecoFanRow, eo, 0);
-  snprintf(b, sizeof b, "%.1f°", fc[cur].ecoTarget);
-  lv_label_set_text(ecoVal, b);
-  for (int i = 0; i < 4; i++) setState(ecoFanBtns[i], LV_STATE_CHECKED, i == fc[cur].ecoFan);
+  Fancoil &f = fc[cur];
+  // widths in half degrees: low up to fanMed, medium up to fanHigh, high beyond (drawn as 2 degrees)
+  lv_obj_set_flex_grow(curveSeg[0], (uint8_t)lroundf(f.fanMed / FAN_CURVE_STEP));
+  lv_obj_set_flex_grow(curveSeg[1], (uint8_t)lroundf((f.fanHigh - f.fanMed) / FAN_CURVE_STEP));
+  lv_obj_set_flex_grow(curveSeg[2], 4);
+  snprintf(b, sizeof b, "%.1f°", f.fanMed);
+  lv_label_set_text(curveMedVal, b);
+  snprintf(b, sizeof b, "%.1f°", f.fanHigh);
+  lv_label_set_text(curveHighVal, b);
 }
-static void buildEco() {
-  scrEco_ = newScreen();
-  lv_obj_set_style_pad_row(scrEco, 7, 0);
-  backBar(scrEco, "Eco mode", fc[cur].name, toMoreBack);
-  switchRow(scrEco, IC_ECO, "Eco mode", "Limits heating and fan speed", fc[cur].ecoOn, [](lv_event_t *e) { fc[cur].ecoOn = lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED); model_touch(cur); ecoShow(); });
-  ecoStep = stepper(scrEco, [](lv_event_t *) { fc[cur].ecoTarget = constrain(fc[cur].ecoTarget - 0.5f, 10.0f, 30.0f); model_touch(cur); ecoShow(); },
-          [](lv_event_t *) { fc[cur].ecoTarget = constrain(fc[cur].ecoTarget + 0.5f, 10.0f, 30.0f); model_touch(cur); ecoShow(); }, &ecoVal);
-  lv_obj_t *row = node(scrEco, LV_PCT(100), 46);
-  ecoFanRow = row;
-  flex(row, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 4);
-  for (int i = 0; i < 4; i++) {
-    ecoFanBtns[i] = button(row, 0, 46, 0);
-    lv_obj_set_flex_grow(ecoFanBtns[i], 1);
-    paint(ecoFanBtns[i], T_HIGH, ON_VAR, 12, true, PRIMARY, ON_PRIMARY, 23);
-    lbl(ecoFanBtns[i], i == 0 ? "No cap" : FAN_NAME[i], &font_t14);
-    lv_obj_add_event_cb(ecoFanBtns[i], [](lv_event_t *e) { fc[cur].ecoFan = (int)(intptr_t)lv_event_get_user_data(e); model_touch(cur); ecoShow(); }, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+static void curveMedStep(float d) {
+  Fancoil &f = fc[cur];
+  f.fanMed = constrain(f.fanMed + d, FAN_CURVE_STEP, FAN_CURVE_MAX - FAN_CURVE_STEP);
+  if (f.fanHigh < f.fanMed + FAN_CURVE_STEP) f.fanHigh = f.fanMed + FAN_CURVE_STEP;  // high stays above medium
+  model_touch(cur);
+  curveShow();
+}
+static void curveHighStep(float d) {
+  Fancoil &f = fc[cur];
+  f.fanHigh = constrain(f.fanHigh + d, f.fanMed + FAN_CURVE_STEP, FAN_CURVE_MAX);
+  model_touch(cur);
+  curveShow();
+}
+static lv_obj_t *curveRow(lv_obj_t *parent, const char *title, lv_event_cb_t minusCb, lv_event_cb_t plusCb, lv_obj_t **val) {
+  lv_obj_t *r = node(parent, LV_PCT(100), 46);
+  flex(r, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 6);
+  lv_obj_t *t = lbl(r, title, &font_t15, ON_SURF);
+  lv_obj_set_flex_grow(t, 1);
+  lv_obj_t *m = button(r, 54, 42, 0);
+  paint(m, T_HIGHEST, ON_SURF, 18, true);
+  lbl(m, IC_MINUS, &font_i22);
+  lv_obj_add_event_cb(m, minusCb, LV_EVENT_CLICKED, NULL);
+  *val = lbl(r, "", &font_t18, ON_SURF);
+  lv_obj_set_width(*val, 52);
+  lv_obj_set_style_text_align(*val, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_t *pl = button(r, 54, 42, 0);
+  paint(pl, PRIMARY, ON_PRIMARY, 18, false);
+  lbl(pl, IC_PLUS, &font_i22);
+  lv_obj_add_event_cb(pl, plusCb, LV_EVENT_CLICKED, NULL);
+  return r;
+}
+static void buildCurve() {
+  scrCurve_ = newScreen();
+  lv_obj_set_style_pad_row(scrCurve, 6, 0);
+  backBar(scrCurve, "Fan curve", fc[cur].name, toMoreBack);
+  lv_obj_t *bar = node(scrCurve, LV_PCT(100), 38);  // the curve: three zones, low / medium / high, by distance from the target
+  flex(bar, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 3);
+  static const char *names[3] = {"Low", "Med", "High"};
+  for (int i = 0; i < 3; i++) {
+    curveSeg[i] = node(bar, 0, LV_PCT(100));
+    if (i == 0) paint(curveSeg[i], T_HIGH, ON_VAR, 12, true);
+    else if (i == 1) paint(curveSeg[i], T_HIGHEST, ON_SURF, 12, true);
+    else paint(curveSeg[i], PRIMARY, ON_PRIMARY, 12, false);
+    flex(curveSeg[i], LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *l = lbl(curveSeg[i], names[i], &font_t13);
+    lv_obj_set_width(l, LV_PCT(100));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
   }
-  ecoShow();
+  curveRow(scrCurve, "Medium from", [](lv_event_t *) { curveMedStep(-FAN_CURVE_STEP); }, [](lv_event_t *) { curveMedStep(FAN_CURVE_STEP); }, &curveMedVal);
+  curveRow(scrCurve, "High from", [](lv_event_t *) { curveHighStep(-FAN_CURVE_STEP); }, [](lv_event_t *) { curveHighStep(FAN_CURVE_STEP); }, &curveHighVal);
+  lv_obj_t *cap = captionLbl(scrCurve, "Fan speed on Auto, by degrees from the target. Starts on Low.");
+  lv_obj_set_width(cap, LV_PCT(100));
+  lv_label_set_long_mode(cap, LV_LABEL_LONG_WRAP);
+  curveShow();
 }
 
 // ---- Calibrate ----
@@ -1832,7 +1870,7 @@ static void dialogShow(const char *title, const char *bodyText, const char *canc
 }
 static void autoDialogOpen(lv_obj_t *sw) {
   autoSw = sw;
-  dialogShow("Pause local automations?", "Schedules and Eco mode stop and become unavailable. The thermostats keep working, auto mode included.", "Cancel", "Pause",
+  dialogShow("Pause local automations?", "Schedules stop and become unavailable. The thermostats keep working, auto mode included.", "Cancel", "Pause",
              []() { g_localAuto = false; model_save_settings(); refreshAll(); },
              []() { if (autoSw) lv_obj_add_state(autoSw, LV_STATE_CHECKED); g_localAuto = true; model_save_settings(); refreshAll(); });
 }

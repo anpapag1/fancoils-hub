@@ -1,4 +1,4 @@
-// Thermostat: turns mode / target / measured temperature / eco into what each fancoil should be doing.
+// Thermostat: turns mode / target / measured temperature / fan curve into what each fancoil should be doing.
 // Pure logic, no hardware: the ESP-NOW layer will send fc_out[] to the nodes.
 #pragma once
 #include <stdint.h>
@@ -18,4 +18,3 @@ void thermo_swap();                              // the two fancoils changed pla
 void thermo_tick();                              // call about once a second
 uint32_t thermo_rev();                           // grows when any output changes
 const char *thermo_status(int i);                // "Heating", "Cooling", "Fan", "Idle", "Off", "Offline", "No data"
-float thermo_setpoint(int i);                    // setpoint actually used (eco applied)

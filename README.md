@@ -44,12 +44,12 @@ coil shows up there as a normal `climate` device, but the thermostat does not de
 
 ## Features
 
-**Thermostat:** heat, cool, fan only and auto for each fan coil, with 0.5 °C hysteresis and an automatic fan speed that follows the
-distance to the target.
+**Thermostat:** heat, cool, fan only and auto for each fan coil, with 0.5 °C hysteresis.
+
+**Fan curve:** on the Auto fan speed, the fan steps from low to medium to high as the room gets further from the target. You set
+the two distances for each fan coil on the hub.
 
 **Schedules:** four weekly schedules per fan coil, each turning it on in heat mode or off at a set time on chosen days.
-
-**Eco mode:** caps the heating setpoint and the fan speed per fan coil.
 
 **External temperature:** use any Home Assistant sensor as the room temperature through a blueprint. If the value stops arriving,
 the hub goes back to the node's own sensor after 3 minutes.
@@ -71,12 +71,11 @@ switch and the board's RGB LED as a light.
 |---|---|---|
 | ![Home](docs/images/home-light.png) | ![Home, dark](docs/images/home-dark.png) | ![Detail](docs/images/detail-light.png) |
 
-| Fan coils | More | Settings |
+| Fan coils | More | Fan curve |
 |---|---|---|
-| ![Fan coils](docs/images/fancoils-light.png) | ![More](docs/images/more-light.png) | ![Settings](docs/images/settings-light.png) |
+| ![Fan coils](docs/images/fancoils-light.png) | ![More](docs/images/more-light.png) | ![Fan curve](docs/images/fancurve-light.png) |
 
-*In the More screenshot, Schedule and Eco mode are greyed out because Local automations is switched off. The screenshots come from
-a real hub, taken with `tools/cyd.py`.*
+*The screenshots come from a real hub, taken with `tools/cyd.py`.*
 
 ---
 
@@ -93,7 +92,7 @@ flowchart TB
 ```
 
 The thermostat runs on the hub once a second for each fan coil. It compares the temperature in use with the target, applies the
-hysteresis and Eco limits, and decides what the unit should do: idle, heat, cool or fan, at a given speed. That decision goes to
+hysteresis and the fan curve, and decides what the unit should do: idle, heat, cool or fan, at a given speed. That decision goes to
 the node as a command.
 
 The node sends its state every 10 seconds and the hub answers each report with a command. A new node is paired from the hub's
@@ -140,7 +139,7 @@ Then pair the node on the hub (Settings > Fan coils > Pair new fancoil) and ente
 |---|---|
 | [docs/setup.md](docs/setup.md) | Build, flash and configure the hub and the nodes, pair them, connect Home Assistant |
 | [docs/hardware.md](docs/hardware.md) | Parts, pin use, power, what a node expects from the fan coil, case |
-| [docs/usage.md](docs/usage.md) | How the thermostat, schedules, Eco mode and the other settings behave |
+| [docs/usage.md](docs/usage.md) | How the thermostat, fan curve, schedules and the other settings behave |
 | [docs/home-assistant.md](docs/home-assistant.md) | Entities, MQTT topics, the external temperature blueprint |
 | [docs/protocol.md](docs/protocol.md) | The ESP-NOW protocol between hub and nodes |
 | [docs/development.md](docs/development.md) | Source layout, serial commands, tools, fonts, splash logo, OTA internals |

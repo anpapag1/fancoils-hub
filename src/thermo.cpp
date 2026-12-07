@@ -11,18 +11,10 @@ static uint32_t rev = 0;
 uint32_t thermo_rev() { return rev; }
 const char *thermo_status(int i) { return status[i] ? status[i] : "Off"; }
 
-// Eco is one of the local automations: it only counts while "Local automations" is on.
-static bool ecoActive(const Fancoil &f) { return g_localAuto && f.ecoOn; }
-// Eco caps the heating setpoint. Cooling uses the target as set.
-static float heatSetpoint(const Fancoil &f) { return ecoActive(f) ? fminf(f.target, f.ecoTarget) : f.target; }
-
-float thermo_setpoint(int i) { return heatSetpoint(fc[i]); }
-
+// Fan speed on Auto follows the fan curve of the fancoil: low closer than fanMed to the setpoint, medium from fanMed, high from fanHigh.
 static uint8_t pickFan(const Fancoil &f, float err) {
-  uint8_t s = f.fan;
-  if (s == 0) s = err < 1.0f ? 1 : err < 2.0f ? 2 : 3;  // auto: the further from the setpoint, the faster
-  if (ecoActive(f) && f.ecoFan > 0 && s > f.ecoFan) s = f.ecoFan;
-  return s;
+  if (f.fan != 0) return f.fan;  // a fixed speed was chosen
+  return err < f.fanMed ? 1 : err < f.fanHigh ? 2 : 3;
 }
 
 static void evaluate(int i) {
@@ -42,7 +34,7 @@ static void evaluate(int i) {
       dir[i] = ACT_IDLE;
       st = "No data";
     } else {
-      float sp = f.target, hsp = heatSetpoint(f);
+      float sp = f.target, hsp = f.target;
       uint8_t d = dir[i];
       switch (f.mode) {
         case 0:  // heat

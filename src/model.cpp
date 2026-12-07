@@ -29,9 +29,8 @@ static void load(int i) {
   key(k, 'o', i); f.on = mp.getBool(k, false);
   key(k, 'd', i); f.mode = mp.getUChar(k, 0) & 3;
   key(k, 'f', i); f.fan = mp.getUChar(k, 0) & 3;
-  key(k, 'e', i); f.ecoOn = mp.getBool(k, false);
-  key(k, 'g', i); f.ecoTarget = constrain(mp.getFloat(k, 18.0f), 10.0f, 30.0f);
-  key(k, 'h', i); f.ecoFan = mp.getUChar(k, 1) & 3;
+  key(k, 'a', i); f.fanMed = constrain(mp.getFloat(k, FAN_MED_DEFAULT), FAN_CURVE_STEP, FAN_CURVE_MAX - FAN_CURVE_STEP);
+  key(k, 'b', i); f.fanHigh = constrain(mp.getFloat(k, FAN_HIGH_DEFAULT), f.fanMed + FAN_CURVE_STEP, FAN_CURVE_MAX);
   key(k, 'c', i); f.calOffset = constrain(mp.getFloat(k, 0.0f), -5.0f, 5.0f);
   key(k, 'k', i); f.hasKey = mp.getBytes(k, f.key, 16) == 16;
   if (!f.hasKey) memset(f.key, 0, 16);
@@ -54,9 +53,8 @@ static void save(int i) {
   key(k, 'o', i); mp.putBool(k, f.on);
   key(k, 'd', i); mp.putUChar(k, f.mode);
   key(k, 'f', i); mp.putUChar(k, f.fan);
-  key(k, 'e', i); mp.putBool(k, f.ecoOn);
-  key(k, 'g', i); mp.putFloat(k, f.ecoTarget);
-  key(k, 'h', i); mp.putUChar(k, f.ecoFan);
+  key(k, 'a', i); mp.putFloat(k, f.fanMed);
+  key(k, 'b', i); mp.putFloat(k, f.fanHigh);
   key(k, 'c', i); mp.putFloat(k, f.calOffset);
   key(k, 'k', i); mp.putBytes(k, f.key, 16);
   key(k, 'r', i); mp.putUChar(k, (f.relMirror ? 1 : 0) | (f.relLock ? 4 : 0));
