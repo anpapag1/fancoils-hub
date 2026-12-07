@@ -31,6 +31,7 @@ Each paired node appears as a device named after the fan coil, connected through
 | Signal | `sensor` | ESP-NOW signal strength in dBm. Diagnostic |
 | Use external temperature | `switch` | Use the temperature Home Assistant sends. Category: configuration |
 | External temperature | `number` | The temperature sent by Home Assistant, °C. Shows unknown while it is not in use. Category: configuration |
+| Fan speed | `sensor` | The speed the fan coil is running now: `off`, `low`, `medium` or `high`. It shows the real speed also when the fan is on Auto, where the climate entity only says "auto". `off` also while the fan coil is switched off or the room needs nothing |
 | Temperature source | `sensor` | "Home Assistant", "Node", "Node (fallback)" or "None". Diagnostic |
 
 Entities become unavailable when the hub is offline or when that node is offline. If you rename a fan coil on the hub, the
@@ -84,6 +85,7 @@ address in lowercase hex without separators.
 | `fancoil/<hub>/<uid>/ext` | state | external temperature in use, or `None` |
 | `fancoil/<hub>/<uid>/ext_on` | state | `ON` or `OFF` |
 | `fancoil/<hub>/<uid>/src` | state | temperature source text |
+| `fancoil/<hub>/<uid>/speed` | state | `off`, `low`, `medium` or `high`: the speed the fan runs now |
 | `fancoil/<hub>/<uid>/{mode,fan_mode,target,ext_on}/set` | command | same formats as the state topics |
 | `fancoil/<hub>/<uid>/ext/set` | command | temperature in °C |
 

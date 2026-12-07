@@ -156,7 +156,7 @@ struct Pub {  // what Home Assistant has been told about one fancoil
   int online;
   bool extras;  // the Thermostat / external temperature entities are announced
   int extOn;
-  char ext[8], src[16];
+  char ext[8], src[16], speed[8];
 };
 static Pub pub[N_FC];
 static bool hubDiscovered = false;
@@ -250,13 +250,14 @@ static void discoveryFancoil(int i, bool on) {
 
 // Entities next to the climate: external temperature (number, written by the blueprint), its on/off, and which sensor is in use.
 static void discoveryExtras(int i, bool on) {
-  char uid[16], t[4][96];
+  char uid[16], t[5][96];
   uidOf(i, uid, sizeof uid);
   snprintf(t[0], sizeof t[0], "homeassistant/switch/%s_thermo/config", uid);
   snprintf(t[1], sizeof t[1], "homeassistant/switch/%s_ext_on/config", uid);
   snprintf(t[2], sizeof t[2], "homeassistant/number/%s_ext/config", uid);
   snprintf(t[3], sizeof t[3], "homeassistant/sensor/%s_src/config", uid);
-  for (int k = 0; k < 4; k += (on ? 4 : 1)) mq.publish(t[k], "", true);  // the old Thermostat switch (t[0]) is always cleared; the rest only when removing
+  snprintf(t[4], sizeof t[4], "homeassistant/sensor/%s_speed/config", uid);
+  for (int k = 0; k < 5; k += (on ? 5 : 1)) mq.publish(t[k], "", true);  // the old Thermostat switch (t[0]) is always cleared; the rest only when removing
   if (!on) return;
   static char js[900];
   char av[200], dev[64];
@@ -272,6 +273,10 @@ static void discoveryExtras(int i, bool on) {
   snprintf(js, sizeof js, "{\"name\":\"Temperature source\",\"unique_id\":\"%s_src\",\"icon\":\"mdi:thermometer-check\",\"entity_category\":\"diagnostic\",\"state_topic\":\"%s/%s/src\",%s,%s}",
            uid, base, uid, av, dev);
   mq.publish(t[3], js, true);
+  // the speed the fan coil is running right now, also when its fan is on Auto: off, low, medium or high
+  snprintf(js, sizeof js, "{\"name\":\"Fan speed\",\"unique_id\":\"%s_speed\",\"icon\":\"mdi:fan\",\"device_class\":\"enum\",\"options\":[\"off\",\"low\",\"medium\",\"high\"],\"state_topic\":\"%s/%s/speed\",%s,%s}",
+           uid, base, uid, av, dev);
+  mq.publish(t[4], js, true);
 }
 
 static void actionOf(int i, char *out, size_t n) {
@@ -338,8 +343,8 @@ static void publishChanges() {
     snprintf(t, sizeof t, "homeassistant/sensor/%s_rssi/config", pub[k].uid);
     mq.publish(t, "", true);
     {
-      static const char *x[4][2] = {{"switch", "thermo"}, {"switch", "ext_on"}, {"number", "ext"}, {"sensor", "src"}};
-      for (int q = 0; q < 4; q++) { snprintf(t, sizeof t, "homeassistant/%s/%s_%s/config", x[q][0], pub[k].uid, x[q][1]); mq.publish(t, "", true); }
+      static const char *x[5][2] = {{"switch", "thermo"}, {"switch", "ext_on"}, {"number", "ext"}, {"sensor", "src"}, {"sensor", "speed"}};
+      for (int q = 0; q < 5; q++) { snprintf(t, sizeof t, "homeassistant/%s/%s_%s/config", x[q][0], pub[k].uid, x[q][1]); mq.publish(t, "", true); }
     }
     snprintf(t, sizeof t, "%s/%s/online", base, pub[k].uid);
     mq.publish(t, "offline", true);
@@ -389,6 +394,9 @@ static void publishChanges() {
     if (!restoring && strcmp(p->ext, ex)) { strlcpy(p->ext, ex, sizeof p->ext); putf(uid, "ext", ex); }  // not while the retained value is being read back
     const char *sr = src == TS_EXT ? "Home Assistant" : fc_ext_lost(i) ? "Node (fallback)" : src == TS_NODE ? "Node" : "None";
     if (strcmp(p->src, sr)) { strlcpy(p->src, sr, sizeof p->src); putf(uid, "src", sr); }
+    static const char *SPEED[4] = {"off", "low", "medium", "high"};  // what the fan is doing: the speed the thermostat asked the node for
+    const char *sp = fc[i].on ? SPEED[fc_out[i].fan & 3] : "off";
+    if (strcmp(p->speed, sp)) { strlcpy(p->speed, sp, sizeof p->speed); putf(uid, "speed", sp); }
     int on = fc_link(i) == FC_ONLINE;
     if (p->online != on) { p->online = on; putf(uid, "online", on ? "online" : "offline"); }
   }

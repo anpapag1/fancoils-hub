@@ -4,7 +4,7 @@
 //
 // Topics (retained), base = fancoil/<hub>, hub = last 3 bytes of the CYD's MAC, uid = fc_<node MAC>:
 //   <base>/status                      online / offline (last will)
-//   <base>/<uid>/{mode,target,fan_mode,current,action,rssi,online}   state
+//   <base>/<uid>/{mode,target,fan_mode,current,action,rssi,online,speed}   state (speed = off/low/medium/high, what the fan runs now)
 //   <base>/<uid>/{mode,target,fan_mode}/set                           commands from HA
 //   <base>/auto, <base>/auto/set       "Local automations" switch
 //   <base>/dark, <base>/dark/set       "Dark mode" switch (ON = dark theme, OFF = light)
