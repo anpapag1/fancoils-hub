@@ -186,7 +186,7 @@ static void go(lv_obj_t *scr, bool /*forward*/) {
 }
 
 // ---- Home ----
-static lv_obj_t *espSub = NULL;  // Settings > ESP-NOW subtitle
+static lv_obj_t *espSub = NULL;  // Connections > Fan coils subtitle (only while that screen exists)
 static lv_obj_t *homeHint = NULL;  // shown on Home while no fancoil is paired
 static lv_obj_t *moreTile[4], *moreNote[4];  // More tiles; Schedule goes grey while Local automations is off
 static lv_obj_t *autoRowSw = NULL, *autoRowSub = NULL;  // Settings > Local automations switch and its subtitle
@@ -196,6 +196,13 @@ static CardW cw[2];
 static lv_obj_t *dName, *dNow, *dPower, *dPowerLbl, *dSet, *dMode[4], *dFan[4], *dMinus, *dPlus, *dModes, *dFans, *dSetRow;
 // Detail controls that do nothing right now (offline, unpaired, or locked while off) are dimmed
 static bool detailLocked(int i) { return fc_link(i) != FC_ONLINE || (fc[i].relLock && !fc[i].on); }
+
+static void espSubText(char *es, size_t n) {  // Connections > Fan coils: "2 paired · ch 7"
+  int c = fc_paired_count();
+  if (wifi_state() == WS_CONNECTED) snprintf(es, n, "%d paired · ch %d", c, wifi_channel());
+  else snprintf(es, n, "%d paired · Wi-Fi off", c);
+}
+static void connSubText(char *b, size_t n) { snprintf(b, n, "%s · %d paired", mqtt_state_text(), fc_paired_count()); }  // Settings > Connections
 
 static void refreshAll() {
   char b[32];
@@ -252,9 +259,7 @@ static void refreshAll() {
   Fancoil &f = fc[cur];
   if (espSub) {
     char es[40];
-    int n = fc_paired_count();
-    if (wifi_state() == WS_CONNECTED) snprintf(es, sizeof es, "%d paired · ch %d", n, wifi_channel());
-    else snprintf(es, sizeof es, "%d paired · Wi-Fi off", n);
+    espSubText(es, sizeof es);
     if (strcmp(lv_label_get_text(espSub), es)) lv_label_set_text(espSub, es);
   }
   lv_label_set_text(dName, f.name);
@@ -365,7 +370,7 @@ static void buildHome() {
     c.fanLbl = lbl(c.fanBtn, "", &font_t14);
     lv_obj_add_event_cb(c.fanBtn, cycleFan, LV_EVENT_CLICKED, (void *)(intptr_t)i);
   }
-  homeHint = lbl(cw[0].card, "No fancoils yet.\nSettings > Fan coils > Pair new fancoil", &font_t14, ON_VAR);  // inside the first outline
+  homeHint = lbl(cw[0].card, "No fancoils yet.\nSettings > Connections > Fan coils", &font_t14, ON_VAR);  // inside the first outline
   lv_obj_add_flag(homeHint, LV_OBJ_FLAG_IGNORE_LAYOUT);
   lv_obj_set_width(homeHint, 120);
   lv_obj_set_style_text_align(homeHint, LV_TEXT_ALIGN_CENTER, 0);
@@ -522,12 +527,11 @@ static void buildSettings() {
   lv_obj_set_scroll_dir(list, LV_DIR_VER);
   scrollCue(list);
 
-  lv_obj_t *r1 = settingRow(list, IC_RADIO, "Fan coils", "");
-  espSub = lv_obj_get_child(lv_obj_get_child(r1, 1), 1);
-  lbl(r1, IC_CHEV, &font_i22, ON_VAR);
-  lv_obj_add_event_cb(r1, [](lv_event_t *) { go(scrEspNow, true); }, LV_EVENT_CLICKED, NULL);
-  lv_obj_t *r2 = settingRow(list, IC_HOME, "Home Assistant", "Connected");
+  lv_obj_t *r2 = settingRow(list, IC_LAN, "Connections", "");
   setHaSub = lv_obj_get_child(lv_obj_get_child(r2, 1), 1);
+  char cs[48];
+  connSubText(cs, sizeof cs);
+  lv_label_set_text(setHaSub, cs);
   lbl(r2, IC_CHEV, &font_i22, ON_VAR);
   lv_obj_add_event_cb(r2, [](lv_event_t *) { go(scrHA, true); }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *r4 = settingRow(list, IC_LIGHT, "Display", "Theme · Brightness");
@@ -1742,7 +1746,7 @@ static void buildEspNow() {
   scrEspNow_ = newScreen();
   espnow_pair_stop();  // any pairing attempt ends when this list is shown again
   reorderMode = false;
-  lv_obj_t *bar = backBar(scrEspNow, "Fan coils", "", [](lv_event_t *) { go(scrSettings, false); });
+  lv_obj_t *bar = backBar(scrEspNow, "Fan coils", "", [](lv_event_t *) { go(scrHA, false); });
   espSubLbl = lv_obj_get_child(lv_obj_get_child(bar, 1), 1);
   reorderBtn = iconBtn(bar, 40, IC_REORDER, &font_i20, T_HIGH, ON_SURF);  // top right: change the order
   lv_obj_add_event_cb(reorderBtn, [](lv_event_t *) {
@@ -2083,9 +2087,11 @@ static void wifiUiTick(lv_timer_t *) {  // keeps the status lines on Settings / 
     else wifiStatusLine(b, sizeof b);
     if (strcmp(lv_label_get_text(haWifiSub), b)) lv_label_set_text(haWifiSub, b);
   }
-  const char *haLine = mqtt_state_text();  // Home Assistant row = state of the MQTT link
-  if (haBarSub && strcmp(lv_label_get_text(haBarSub), haLine)) lv_label_set_text(haBarSub, haLine);
-  if (setHaSub && strcmp(lv_label_get_text(setHaSub), haLine)) lv_label_set_text(setHaSub, haLine);
+  char hb[40], cb[48];
+  snprintf(hb, sizeof hb, "Home Assistant · %s", mqtt_state_text());  // the state of the MQTT link
+  connSubText(cb, sizeof cb);
+  if (haBarSub && strcmp(lv_label_get_text(haBarSub), hb)) lv_label_set_text(haBarSub, hb);
+  if (setHaSub && strcmp(lv_label_get_text(setHaSub), cb)) lv_label_set_text(setHaSub, cb);
   if (wifiSubLbl && !wifiScanTimer) {
     wifiStatusLine(b, sizeof b);
     if (strcmp(lv_label_get_text(wifiSubLbl), b)) lv_label_set_text(wifiSubLbl, b);
@@ -2101,7 +2107,9 @@ static void wifiUiTick(lv_timer_t *) {  // keeps the status lines on Settings / 
 static void buildHA() {
   scrHA_ = newScreen();
   lv_obj_set_style_pad_row(scrHA, 6, 0);
-  lv_obj_t *bar = backBar(scrHA, "Home Assistant", mqtt_state_text(), [](lv_event_t *) { go(scrSettings, false); });
+  char hb0[40];
+  snprintf(hb0, sizeof hb0, "Home Assistant · %s", mqtt_state_text());
+  lv_obj_t *bar = backBar(scrHA, "Connections", hb0, [](lv_event_t *) { go(scrSettings, false); });
   haBarSub = lv_obj_get_child(lv_obj_get_child(bar, 1), 1);
   lv_obj_t *list = node(scrHA, LV_PCT(100), 0);  // five rows do not fit: scrollable like Settings
   lv_obj_set_flex_grow(list, 1);
@@ -2109,6 +2117,13 @@ static void buildHA() {
   lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(list, LV_DIR_VER);
   scrollCue(list);
+  lv_obj_t *fcRow = settingRow(list, IC_RADIO, "Fan coils", "");
+  espSub = lv_obj_get_child(lv_obj_get_child(fcRow, 1), 1);
+  char es0[40];
+  espSubText(es0, sizeof es0);
+  lv_label_set_text(espSub, es0);
+  lbl(fcRow, IC_CHEV, &font_i22, ON_VAR);
+  lv_obj_add_event_cb(fcRow, [](lv_event_t *) { go(scrEspNow, true); }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *w = settingRow(list, IC_WIFI, "Wi-Fi", "Not connected");
   haWifiSub = lv_obj_get_child(lv_obj_get_child(w, 1), 1);
   lbl(w, IC_CHEV, &font_i22, ON_VAR);
@@ -2146,7 +2161,7 @@ static void buildWifi() {
 }
 
 static void screenGone(lv_obj_t *s) {  // forget pointers into a screen that is being deleted
-  if (s == scrHA_) { haBarSub = haWifiSub = haBrokerSub = haUserSub = haPassSub = NULL; }
+  if (s == scrHA_) { haBarSub = haWifiSub = haBrokerSub = haUserSub = haPassSub = espSub = NULL; }
   if (s == scrWifi_) { wifiSubLbl = NULL; wifiList = NULL; }
   if (s == scrText_) { textTa = textTitle = kbObj = NULL; }
   if (s == scrTime_) { timeList = timeSub = NULL; }
@@ -2215,7 +2230,7 @@ void ui_set_theme(bool light, int showScreen) {  // rebuilds the UI with the oth
   pairStop();
   lv_obj_clean(lv_layer_top());
   if (wifiScanTimer) { lv_timer_delete(wifiScanTimer); wifiScanTimer = NULL; }
-  setHaSub = haBarSub = haWifiSub = wifiSubLbl = wifiList = NULL;
+  setHaSub = haBarSub = haWifiSub = wifiSubLbl = wifiList = espSub = NULL;
   scrColorList = scrColorEdit = scrColorPick = NULL;
   for (int i = 0; i < 15; i++) listSw[i] = listHex[i] = NULL;
   lightTheme = light;

@@ -14,7 +14,7 @@
 - **Detail** (tap a card): temperature, target, mode (heat, cool, fan, auto), fan speed (auto, low, medium, high). Tap the name
   to rename the fan coil; the name is stored in the node.
 - **More** (from the detail screen): Relations, Schedule, Fan curve, Calibrate.
-- **Settings**: Fan coils, Home Assistant, Display, Time, Local automations.
+- **Settings**: Connections (Fan coils, Wi-Fi and the MQTT link to Home Assistant), Display, Time, Local automations.
 
 ## Thermostat
 

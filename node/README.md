@@ -32,7 +32,7 @@ radio protocol stays as it is (action = idle/heat/cool/fan, fan = 0..3).
 ## How the link works
 
 1. **Pairing.** A new node (or after BOOT press) hops over channels 1..13 sending HELLO. On the CYD open
-   Settings > ESP-NOW > Pair new fancoil: it answers with PAIR_SEEN, the node stops hopping, the CYD shows
+   Settings > Connections > Fan coils > Pair new fancoil: it answers with PAIR_SEEN, the node stops hopping, the CYD shows
    "fancoil-XXXX found", Add sends a random 16-byte key (PAIR_ACCEPT, in clear; pair within a few metres).
    From then on every frame is encrypted (ESP-NOW CCMP with that key).
 2. **Running.** The node sends STATE every 10 s (and on changes). The CYD answers every STATE with a CMD, and sends a new
@@ -48,7 +48,7 @@ radio protocol stays as it is (action = idle/heat/cool/fan, fan = 0..3).
 ## First test with real hardware (checklist)
 
 1. Flash the node, open the serial monitor: expect `my MAC ...`, `pairing mode`.
-2. CYD: Settings > ESP-NOW > Pair new fancoil. Expect "found" within a few seconds, then Add.
+2. CYD: Settings > Connections > Fan coils > Pair new fancoil. Expect "found" within a few seconds, then Add.
 3. Node log: `paired, running on channel N` (N = the router channel shown on the CYD). The Home card shows the
    (simulated) temperature and signal strength.
 4. Turn the fancoil on at 25 degC target: the node log shows `action=1` (heat) and the simulated temperature climbs.

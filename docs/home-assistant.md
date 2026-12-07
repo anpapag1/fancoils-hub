@@ -4,7 +4,7 @@ The hub talks to Home Assistant through an MQTT broker and announces its entitie
 [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery) on the default `homeassistant/` prefix.
 Home Assistant needs the MQTT integration; the hub connects to the same broker.
 
-Set the broker, user and password on the hub (Settings > Home Assistant), see [setup.md](setup.md). Credentials stay in the
+Set the broker, user and password on the hub (Settings > Connections), see [setup.md](setup.md). Credentials stay in the
 hub's flash and are not part of the firmware.
 
 ## Entities

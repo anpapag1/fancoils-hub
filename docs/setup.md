@@ -53,12 +53,12 @@ updates. The first flash over USB writes it; after that, settings and pairings s
 
 On the hub:
 
-1. Settings > Home Assistant > Wi-Fi. Pick your network and type the password. The hub reconnects by itself after a power cut.
-2. Settings > Home Assistant > MQTT broker. Enter `host:port`, for example `192.168.1.10:1883`.
+1. Settings > Connections > Wi-Fi. Pick your network and type the password. The hub reconnects by itself after a power cut.
+2. Settings > Connections > MQTT broker. Enter `host:port`, for example `192.168.1.10:1883`.
 3. MQTT user and MQTT password, if your broker needs a login. They are stored only in the hub's flash.
 4. Leave **Discovery** on. It publishes the Home Assistant entities.
 
-The subtitle of the Home Assistant screen shows the state of the link: Connected, Connecting, Login refused, Broker unreachable,
+The subtitle of the Connections screen shows the state of the Home Assistant link: Connected, Connecting, Login refused, Broker unreachable,
 No Wi-Fi or Not set up. Set the time zone under Settings > Time; schedules need a correct clock, which the hub gets over NTP.
 
 ## 4. Flash a node
@@ -76,7 +76,7 @@ A new node is named "Fancoil XXXX" after the last bytes of its MAC address. You 
 
 ## 5. Pair the node
 
-1. On the hub, open Settings > Fan coils > Pair new fancoil. The button only appears while a slot is free; with both slots used,
+1. On the hub, open Settings > Connections > Fan coils > Pair new fancoil. The button only appears while a slot is free; with both slots used,
    remove one first (tap it in the list).
 2. On the node, press the BOOT button briefly. A node with no saved pairing already starts in pairing mode; the pairing window
    lasts 2 minutes, and a short press of BOOT opens it again.

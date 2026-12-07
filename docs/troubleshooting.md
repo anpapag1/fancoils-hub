@@ -42,7 +42,7 @@ mistake does not. Reflash with `pio run -d node -e lolin32_lite -t upload`, pref
 **The hub does not join Wi-Fi.** Only 2.4 GHz networks work. A wrong password shows "Could not connect" for a few seconds and the hub
 returns to the saved network.
 
-**Home Assistant shows no entities.** Check the status line on Settings > Home Assistant. "Login refused" means a wrong MQTT user or
+**Home Assistant shows no entities.** Check the status line on Settings > Connections. "Login refused" means a wrong MQTT user or
 password; "Broker unreachable" means the address or port is wrong, or the broker blocks the hub. Make sure Discovery is on and that
 the MQTT integration in Home Assistant uses the default discovery prefix `homeassistant`.
 

@@ -128,7 +128,7 @@ pio run -e cyd -t upload                                # hub, over USB
 pio run -d node -e lolin32_lite -t upload               # node
 ```
 
-Then pair the node on the hub (Settings > Fan coils > Pair new fancoil) and enter the MQTT broker in Settings > Home Assistant.
+Then pair the node on the hub (Settings > Connections > Fan coils > Pair new fancoil) and enter the MQTT broker in Settings > Connections.
 [docs/setup.md](docs/setup.md) has every step with the details.
 
 ---
