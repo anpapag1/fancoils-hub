@@ -100,8 +100,20 @@ See [home-assistant.md](home-assistant.md) for how to send the value.
 Schedules are the hub's local automation. The switch under Settings > Local automations turns them on or off. While it is off, the
 Schedule tile on the More screen is greyed out and no schedule runs; the thermostats and the fan curve keep working.
 
-**Schedule.** Four entries per fan coil. Each has a time, a set of weekdays and an action: power on in heat mode, or power off. Schedules
-run on the hub's clock, which it sets over NTP once it is on Wi-Fi (time zone under Settings > Time).
+**Schedule.** Four entries per fan coil, listed by time of day. The subtitle shows when the next one runs ("next Tue 06:30"). The **+**
+in the header adds one; tapping an entry edits it, and its switch turns just that entry on or off.
+
+An entry has a time (hours and minutes in steps of 15, set with the two rollers), a set of weekdays and an action. Tap the action card to
+set it on the normal Fancoil screen: power (Off, or On), mode, target and fan speed. Those changes belong to the schedule; the fan coil
+itself does not move. When the entry runs it sets exactly those values, or only turns the fan coil off for Off. Save needs at least one
+weekday, and a fan coil cannot have the same entry twice (same time, days and action): the button says "Pick a day" or "Already exists".
+
+The copy button in the header of the editor opens **Copy to**, a list of the other fan coils. Tap one to give it the schedule on screen.
+A row is greyed out if that fan coil already has the same entry or its four slots are used. Delete (also in the header) asks first.
+
+Schedules run on the hub's clock, which it sets over NTP once it is on Wi-Fi (time zone under Settings > Time). If the hub is off or
+has no clock at the moment an entry is due, that run is skipped; nothing is caught up later. Schedules saved by earlier versions keep
+their time and days: Heat becomes On with the fan coil's target and fan speed at the time of the update.
 
 ## Relations
 

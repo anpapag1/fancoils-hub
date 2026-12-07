@@ -70,11 +70,12 @@ static const char *FAN_SHORT[4] = {"Auto", "Low", "Med", "High"};  // Home card 
 
 static lv_obj_t *scrHome, *scrDetail, *scrMore, *scrSettings;  // core screens: always alive
 // every other screen is built when it opens and deleted when it is left (heap budget); use the scrXxx names
-static lv_obj_t *scrDisplay_, *scrRelations_, *scrSchedule_, *scrSchedEdit_, *scrCurve_, *scrCalib_, *scrEspNow_, *scrPairSearch_, *scrPairFound_, *scrHA_, *scrWifi_, *scrText_, *scrTime_;
+static lv_obj_t *scrDisplay_, *scrRelations_, *scrSchedule_, *scrSchedEdit_, *scrSchedClone_, *scrCurve_, *scrCalib_, *scrEspNow_, *scrPairSearch_, *scrPairFound_, *scrHA_, *scrWifi_, *scrText_, *scrTime_;
 static void buildDisplay();
 static void buildRelations();
 static void buildSchedule();
 static void buildSchedEdit();
+static void buildSchedClone();
 static void buildCurve();
 static void buildCalib();
 static void buildEspNow();
@@ -89,6 +90,7 @@ static lv_obj_t *getScr(lv_obj_t **slot, void (*b)()) { if (!*slot) b(); return 
 #define scrRelations getScr(&scrRelations_, buildRelations)
 #define scrSchedule getScr(&scrSchedule_, buildSchedule)
 #define scrSchedEdit getScr(&scrSchedEdit_, buildSchedEdit)
+#define scrSchedClone getScr(&scrSchedClone_, buildSchedClone)
 #define scrCurve getScr(&scrCurve_, buildCurve)
 #define scrCalib getScr(&scrCalib_, buildCalib)
 #define scrEspNow getScr(&scrEspNow_, buildEspNow)
@@ -98,7 +100,7 @@ static lv_obj_t *getScr(lv_obj_t **slot, void (*b)()) { if (!*slot) b(); return 
 #define scrWifi getScr(&scrWifi_, buildWifi)
 #define scrText getScr(&scrText_, buildText)
 #define scrTime getScr(&scrTime_, buildTime)
-static lv_obj_t **const LAZY_SLOTS[] = {&scrDisplay_, &scrRelations_, &scrSchedule_, &scrSchedEdit_, &scrCurve_, &scrCalib_, &scrEspNow_, &scrPairSearch_, &scrPairFound_, &scrHA_, &scrWifi_, &scrText_, &scrTime_};
+static lv_obj_t **const LAZY_SLOTS[] = {&scrDisplay_, &scrRelations_, &scrSchedule_, &scrSchedEdit_, &scrSchedClone_, &scrCurve_, &scrCalib_, &scrEspNow_, &scrPairSearch_, &scrPairFound_, &scrHA_, &scrWifi_, &scrText_, &scrTime_};
 static void screenGone(lv_obj_t *s);
 static void dialogShow(const char *title, const char *bodyText, const char *cancelL, const char *okL, void (*ok)(), void (*cancel)());
 static lv_obj_t *homeClock = NULL, *setTimeSub = NULL, *timeList = NULL, *timeSub = NULL;  // clock labels (Home, Settings, Time screen)
@@ -212,9 +214,15 @@ static lv_obj_t *autoRowSw = NULL, *autoRowSub = NULL;  // Settings > Local auto
 
 struct CardW { lv_obj_t *card, *name, *temp, *modeIcon, *target, *power, *fanBtn, *fanLbl; bool full; };
 static CardW cw[N_FC];  // the card of each fancoil that is on Home (card = NULL otherwise)
-static lv_obj_t *dName, *dNow, *dPower, *dPowerLbl, *dSet, *dMode[4], *dFan[4], *dMinus, *dPlus, *dModes, *dFans, *dSetRow;
-// Detail controls that do nothing right now (offline, unpaired, or locked while off) are dimmed
-static bool detailLocked(int i) { return fc_link(i) != FC_ONLINE; }
+static lv_obj_t *dName, *dNow, *dPower, *dPowerLbl, *dSet, *dMode[4], *dFan[4], *dMinus, *dPlus, *dModes, *dFans, *dSetRow, *dMoreBtn, *dTitle;
+// The Fancoil screen also edits the action of a schedule: then it shows and changes dA, not the fancoil (More is hidden, the name cannot be renamed)
+struct Act { bool on; uint8_t mode, fan; float target; };
+static bool dDraft = false;
+static Act dA = {true, 0, 0, 22.0f};
+static char dDraftSub[24];  // "Schedule 06:30"
+static Act actNow() { return dDraft ? dA : Act{fc[cur].on, fc[cur].mode, fc[cur].fan, fc[cur].target}; }
+// Detail controls that do nothing right now (offline or unpaired) are dimmed
+static bool detailLocked(int i) { return !dDraft && fc_link(i) != FC_ONLINE; }
 
 static void espSubText(char *es, size_t n) {  // Connections > Fan coils: "2 paired · ch 7"
   int c = fc_paired_count();
@@ -283,8 +291,12 @@ static void refreshAll() {
     if (strcmp(lv_label_get_text(espSub), es)) lv_label_set_text(espSub, es);
   }
   lv_label_set_text(dName, f.name);
+  if (dDraft) lv_obj_add_flag(dMoreBtn, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(dMoreBtn, LV_OBJ_FLAG_HIDDEN);
   int dl = fc_link(cur);
-  if (dl == FC_ONLINE) {
+  Act da = actNow();
+  bool dLive = dDraft || dl == FC_ONLINE;
+  if (dDraft) snprintf(b, sizeof b, "%s", dDraftSub);
+  else if (dl == FC_ONLINE) {
     // "HA" = the temperature comes from Home Assistant, "Node" = it did and went quiet (own sensor again), "Now" = the node's sensor
     const char *who = fc_temp_src(cur) == TS_EXT ? "HA" : fc_ext_lost(cur) ? "Node" : "Now";
     if (isnan(fc_temp(cur))) snprintf(b, sizeof b, "Waiting for data");
@@ -293,11 +305,11 @@ static void refreshAll() {
   }
   else snprintf(b, sizeof b, dl == FC_OFFLINE ? "Offline" : "Not paired");
   lv_label_set_text(dNow, b);
-  setState(dPower, LV_STATE_DISABLED, dl != FC_ONLINE);
-  setState(dPower, LV_STATE_CHECKED, f.on && dl == FC_ONLINE);
-  lv_label_set_text(dPowerLbl, f.on ? "On" : "Off");
-  snprintf(b, sizeof b, "%.1f°", f.target); lv_label_set_text(dSet, b);
-  for (int i = 0; i < 4; i++) { setState(dMode[i], LV_STATE_CHECKED, f.mode == i); setState(dFan[i], LV_STATE_CHECKED, f.fan == i); }
+  setState(dPower, LV_STATE_DISABLED, !dLive);
+  setState(dPower, LV_STATE_CHECKED, da.on && dLive);
+  lv_label_set_text(dPowerLbl, da.on ? "On" : "Off");
+  snprintf(b, sizeof b, "%.1f°", da.target); lv_label_set_text(dSet, b);
+  for (int i = 0; i < 4; i++) { setState(dMode[i], LV_STATE_CHECKED, da.mode == i); setState(dFan[i], LV_STATE_CHECKED, da.fan == i); }
   lv_opa_t op = detailLocked(cur) ? LV_OPA_40 : LV_OPA_COVER;
   lv_obj_set_style_opa(dMinus, op, 0); lv_obj_set_style_opa(dPlus, op, 0);
   lv_obj_set_style_opa(dModes, op, 0); lv_obj_set_style_opa(dFans, op, 0);
@@ -309,6 +321,7 @@ static void openDetail(lv_event_t *e) {
   int i = (int)(intptr_t)lv_event_get_user_data(e);
   if (fc_link(i) != FC_ONLINE) return;
   cur = i;
+  dDraft = false;
   refreshAll();
   go(scrDetail, true);
 }
@@ -469,26 +482,43 @@ static void buildHome() {
 }
 
 // ---- Detail ----
-static void onPower(lv_event_t *) { if (fc_link(cur)) return; fc[cur].on = !fc[cur].on; model_touch(cur); refreshAll(); }
+static void schedActionBack();  // the Fancoil screen in schedule mode: back to the editor
+static void onPower(lv_event_t *) {
+  if (dDraft) { dA.on = !dA.on; refreshAll(); return; }
+  if (fc_link(cur)) return;
+  fc[cur].on = !fc[cur].on; model_touch(cur); refreshAll();
+}
 static void stepTarget(lv_event_t *e) {
   if (detailLocked(cur)) return;  // offline / unpaired
   float d = (float)(intptr_t)lv_event_get_user_data(e) * 0.5f;
+  if (dDraft) { dA.target = constrain(dA.target + d, 10.0f, 30.0f); refreshAll(); return; }
   fc[cur].target = constrain(fc[cur].target + d, 10.0f, 30.0f);
   model_touch(cur);
   refreshAll();
 }
-static void setMode(lv_event_t *e) { if (detailLocked(cur)) return; fc[cur].mode = (int)(intptr_t)lv_event_get_user_data(e); model_touch(cur); refreshAll(); }
-static void setFan(lv_event_t *e) { if (detailLocked(cur)) return; fc[cur].fan = (int)(intptr_t)lv_event_get_user_data(e); model_touch(cur); refreshAll(); }
+static void setMode(lv_event_t *e) {
+  if (detailLocked(cur)) return;
+  int m = (int)(intptr_t)lv_event_get_user_data(e);
+  if (dDraft) { dA.mode = m; refreshAll(); return; }
+  fc[cur].mode = m; model_touch(cur); refreshAll();
+}
+static void setFan(lv_event_t *e) {
+  if (detailLocked(cur)) return;
+  int s = (int)(intptr_t)lv_event_get_user_data(e);
+  if (dDraft) { dA.fan = s; refreshAll(); return; }
+  fc[cur].fan = s; model_touch(cur); refreshAll();
+}
+static void detailBack(lv_event_t *) { if (dDraft) schedActionBack(); else go(scrHome, false); }
 
 static void buildDetail() {
   scrDetail = newScreen();
   lv_obj_t *bar = topBar(scrDetail);
-  lv_obj_add_event_cb(iconBtn(bar, 40, IC_BACK, &font_i20, T_HIGH, ON_SURF), toHome, LV_EVENT_CLICKED, NULL);
-  lv_obj_t *tt = node(bar, 0, LV_SIZE_CONTENT);
+  lv_obj_add_event_cb(iconBtn(bar, 40, IC_BACK, &font_i20, T_HIGH, ON_SURF), detailBack, LV_EVENT_CLICKED, NULL);
+  lv_obj_t *tt = dTitle = node(bar, 0, LV_SIZE_CONTENT);
   lv_obj_set_flex_grow(tt, 1);
   flex(tt, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
   lv_obj_add_flag(tt, LV_OBJ_FLAG_CLICKABLE);  // tap the name to rename the fancoil
-  lv_obj_add_event_cb(tt, [](lv_event_t *) { textFc = cur; openText("Fancoil name", fc[cur].name, false, scrDetail, 2); }, LV_EVENT_CLICKED, NULL);
+  lv_obj_add_event_cb(tt, [](lv_event_t *) { if (dDraft) return; textFc = cur; openText("Fancoil name", fc[cur].name, false, scrDetail, 2); }, LV_EVENT_CLICKED, NULL);
   dName = lbl(tt, "", &font_t16, ON_SURF);
   dNow = lbl(tt, "", &font_t12, ON_VAR);
   dPower = button(bar, LV_SIZE_CONTENT, 40, 6);
@@ -500,7 +530,8 @@ static void buildDetail() {
   lbl(dPower, IC_POWER, &font_i18);
   dPowerLbl = lbl(dPower, "", &font_t15);
   lv_obj_add_event_cb(dPower, onPower, LV_EVENT_CLICKED, NULL);
-  lv_obj_add_event_cb(iconBtn(bar, 40, IC_TUNE, &font_i20, T_HIGH, ON_SURF), toMore, LV_EVENT_CLICKED, NULL);
+  dMoreBtn = iconBtn(bar, 40, IC_TUNE, &font_i20, T_HIGH, ON_SURF);
+  lv_obj_add_event_cb(dMoreBtn, toMore, LV_EVENT_CLICKED, NULL);
 
   lv_obj_t *sp = dSetRow = node(scrDetail, LV_PCT(100), 56);
   flex(sp, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER);
@@ -1307,11 +1338,16 @@ static void buildRelations() {
   });
 }
 
-// ---- Schedule + editor ----
-static int schedIdx = -1;                    // schedule being edited (-1 = new)
-static int edH = 6, edM = 30, edDays = 0x1F;
-static bool edHeat = true;
-static lv_obj_t *schedList, *edTimeLbl, *edHeatBtn, *edOffBtn, *edDayBtn[7], *schedAddBtn, *edDelBtn;
+// ---- Schedule: list, editor, the action (the Fancoil screen in schedule mode) and Copy to ----
+// The editor works on a draft (the ed* values) and Save writes it. Opening the action or Copy to leaves the editor, which is deleted like every
+// lazy screen and built again on the way back, so the draft lives in these statics.
+static int schedIdx = -1;                       // entry being edited (-1 = new)
+static int edH = 7, edM = 0, edDays = 0x1F, edMode = 0, edFan = 0, edT2 = 44;
+static bool edPwr = true, edOn = true;
+static lv_obj_t *schedList, *schedAddBtn, *schedSubLbl;
+static lv_obj_t *edHourR, *edMinR, *edActIcon, *edActName, *edActDetail, *edDayBtn[7], *edSave, *edSaveLbl, *edCloneBtn, *edDelBtn;
+static lv_obj_t *cloneList, *cloneRow[N_FC];
+static uint8_t cloneDone = 0;                   // fancoils the draft was copied to since Copy to opened
 static const char *DAY_SHORT[7] = {"M", "T", "W", "T", "F", "S", "S"};
 static const char *DAY_NAME[7] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
 
@@ -1323,110 +1359,252 @@ static void daysText(uint8_t m, char *out, size_t n) {
   out[0] = 0;
   for (int i = 0; i < 7; i++) if (m & (1 << i)) { if (out[0]) strlcat(out, ",", n); strlcat(out, DAY_NAME[i], n); }
 }
+static Sched edSched() { return {(uint8_t)edH, (uint8_t)edM, (uint8_t)edDays, edPwr, (uint8_t)edMode, (uint8_t)edFan, (uint8_t)edT2, edOn, true}; }
+
 static void openSchedEditor(int idx);
+static void showEditor();
+
+// -- list --
+static void schedSubText() {
+  if (!schedSubLbl) return;
+  char nx[24], t[48];
+  if (sched_next(cur, nx, sizeof nx)) snprintf(t, sizeof t, "%s · next %s", fc[cur].name, nx);
+  else snprintf(t, sizeof t, "%s", fc[cur].name);
+  lv_label_set_text(schedSubLbl, t);
+}
 static void refreshSchedList() {
   lv_obj_clean(schedList);
-  int used = 0;
-  for (int i = 0; i < N_SCHED; i++) {
-    if (!sched[cur][i].used) continue;
-    used++;
+  int order[N_SCHED], cnt = 0;
+  for (int i = 0; i < N_SCHED; i++) if (sched[cur][i].used) order[cnt++] = i;
+  for (int a = 1; a < cnt; a++) {  // by time of day
+    int k = order[a], b = a - 1;
+    while (b >= 0 && sched[cur][order[b]].h * 60 + sched[cur][order[b]].m > sched[cur][k].h * 60 + sched[cur][k].m) { order[b + 1] = order[b]; b--; }
+    order[b + 1] = k;
+  }
+  for (int a = 0; a < cnt; a++) {
+    int i = order[a];
     char t[40], sub[40], d[24];
     daysText(sched[cur][i].days, d, sizeof d);
     snprintf(t, sizeof t, "%02d:%02d · %s", sched[cur][i].h, sched[cur][i].m, d);
-    snprintf(sub, sizeof sub, "%s", sched[cur][i].heat ? "Turn on, heat" : "Turn off");
+    sched_action_text(sched[cur][i], sub, sizeof sub);
     lv_obj_t *r = settingRow(schedList, IC_CLOCK, t, sub);
     lv_obj_t *sw = makeSwitch(r, sched[cur][i].on, NULL);
     lv_obj_add_event_cb(sw, [](lv_event_t *e) {
       lv_obj_t *s = (lv_obj_t *)lv_event_get_target(e);
       sched[cur][(int)(intptr_t)lv_event_get_user_data(e)].on = lv_obj_has_state(s, LV_STATE_CHECKED);
       sched_save(cur);
+      schedSubText();
     }, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)i);
     lv_obj_add_event_cb(r, [](lv_event_t *e) { openSchedEditor((int)(intptr_t)lv_event_get_user_data(e)); }, LV_EVENT_CLICKED, (void *)(intptr_t)i);
   }
-  if (!used) {
-    lv_obj_t *e = lbl(schedList, "No schedules yet. A schedule turns this fancoil on (heat) or off at a set time.", &font_t14, ON_VAR);
+  if (!cnt) {
+    lv_obj_t *e = lbl(schedList, "No schedules yet. Tap + to set this fancoil to turn on, change or turn off at a set time.", &font_t14, ON_VAR);
     lv_label_set_long_mode(e, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(e, LV_PCT(100));
   }
-  if (used >= N_SCHED) lv_obj_add_flag(schedAddBtn, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(schedAddBtn, LV_OBJ_FLAG_HIDDEN);
+  bool full = cnt >= N_SCHED;  // + stays visible but does nothing when the four entries are used
+  lv_obj_set_style_opa(schedAddBtn, full ? LV_OPA_40 : LV_OPA_COVER, 0);
+  schedSubText();
 }
 static void buildSchedule() {
   scrSchedule_ = newScreen();
-  backBar(scrSchedule, "Schedule", fc[cur].name, toMoreBack);
-  schedList = node(scrSchedule, LV_PCT(100), LV_SIZE_CONTENT);
-  flex(schedList, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, 8);
-  schedAddBtn = wideButton(scrSchedule, IC_PLUS, "Add schedule", true, [](lv_event_t *) { openSchedEditor(-1); });
+  lv_obj_t *bar = backBar(scrSchedule, "Schedule", "", toMoreBack);
+  schedSubLbl = lv_obj_get_child(lv_obj_get_child(bar, 1), 1);
+  schedAddBtn = iconBtn(bar, 40, IC_PLUS, &font_i20, PRIMARY, ON_PRIMARY, false);
+  lv_obj_add_event_cb(schedAddBtn, [](lv_event_t *) { if (sched_free(cur) >= 0) openSchedEditor(-1); }, LV_EVENT_CLICKED, NULL);
+  schedList = node(scrSchedule, LV_PCT(100), 0);
+  lv_obj_set_flex_grow(schedList, 1);
+  flex(schedList, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, 6);
+  lv_obj_add_flag(schedList, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(schedList, LV_DIR_VER);
+  scrollCue(schedList);
   refreshSchedList();
 }
-static void edShowTime() {
-  char b[8];
-  snprintf(b, sizeof b, "%02d:%02d", edH, edM);
-  lv_label_set_text(edTimeLbl, b);
-  for (int i = 0; i < 7; i++) setState(edDayBtn[i], LV_STATE_CHECKED, edDays & (1 << i));
-  setState(edHeatBtn, LV_STATE_CHECKED, edHeat);
-  setState(edOffBtn, LV_STATE_CHECKED, !edHeat);
+
+// -- editor --
+static int edProblem() {  // 0 = can be saved, 1 = no day chosen, 2 = the fancoil already has this schedule
+  if (!edDays) return 1;
+  if (sched_has(cur, edSched(), schedIdx)) return 2;
+  return 0;
 }
-static void edStepTime(int dMin) {
-  int t = (edH * 60 + edM + dMin + 1440) % 1440;
-  edH = t / 60; edM = t % 60;
-  edShowTime();
+static void schedEdShow() {
+  for (int i = 0; i < 7; i++) setState(edDayBtn[i], LV_STATE_CHECKED, edDays & (1 << i));
+  char b[40];
+  lv_label_set_text(edActIcon, edPwr ? MODE_ICON[edMode] : IC_POWER);
+  lv_label_set_text(edActName, edPwr ? MODE_NAME[edMode] : "Off");
+  if (edPwr) snprintf(b, sizeof b, "%.1f° · %s", edT2 / 2.0f, FAN_NAME[edFan]); else snprintf(b, sizeof b, "Turn off");
+  lv_label_set_text(edActDetail, b);
+  int p = edProblem();
+  lv_label_set_text(edSaveLbl, p == 1 ? "Pick a day" : p == 2 ? "Already exists" : "Save");
+  setState(edSave, LV_STATE_DISABLED, p != 0);
+  lv_obj_set_style_opa(edCloneBtn, edDays ? LV_OPA_COVER : LV_OPA_40, 0);
+}
+static lv_obj_t *makeRoller(lv_obj_t *p, const char *opts, int w) {
+  lv_obj_t *r = lv_roller_create(p);
+  lv_obj_remove_style_all(r);
+  lv_roller_set_options(r, opts, LV_ROLLER_MODE_INFINITE);
+  lv_roller_set_visible_row_count(r, 3);
+  lv_obj_set_size(r, w, 72);
+  lv_obj_set_style_text_font(r, &font_t22, 0);
+  lv_obj_set_style_text_align(r, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_color(r, C(ON_VAR), 0);
+  lv_obj_set_style_text_opa(r, LV_OPA_60, 0);
+  lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(r, C(T_HIGH), 0);
+  lv_obj_set_style_radius(r, 16, 0);
+  lv_obj_set_style_border_width(r, 1, 0);
+  lv_obj_set_style_border_color(r, C(OUTLINE_V), 0);
+  lv_obj_set_style_pad_hor(r, 4, 0);
+  lv_obj_set_style_anim_duration(r, 200, 0);
+  lv_obj_set_style_text_font(r, &font_t22, LV_PART_SELECTED);
+  lv_obj_set_style_text_color(r, C(ON_SEC_CONT), LV_PART_SELECTED);
+  lv_obj_set_style_text_opa(r, LV_OPA_COVER, LV_PART_SELECTED);
+  lv_obj_set_style_bg_opa(r, LV_OPA_COVER, LV_PART_SELECTED);
+  lv_obj_set_style_bg_color(r, C(SEC_CONT), LV_PART_SELECTED);
+  lv_obj_set_style_radius(r, 10, LV_PART_SELECTED);
+  lv_obj_add_flag(r, KEEP_PRESS);  // a drag on the roller is its own scroll: it must not be cancelled as a stray touch
+  return r;
+}
+static void schedActionOpen() {
+  dA = {edPwr, (uint8_t)edMode, (uint8_t)edFan, edT2 / 2.0f};
+  dDraft = true;
+  snprintf(dDraftSub, sizeof dDraftSub, "Schedule %02d:%02d", edH, edM);
+  refreshAll();
+  go(scrDetail, true);
+}
+static void schedActionBack() {
+  dDraft = false;
+  edPwr = dA.on; edMode = dA.mode & 3; edFan = dA.fan & 3; edT2 = constrain((int)(dA.target * 2.0f + 0.5f), 20, 60);
+  showEditor();
 }
 static void buildSchedEdit() {
   scrSchedEdit_ = newScreen();
-  lv_obj_t *ebar = backBar(scrSchedEdit, "Schedule", fc[cur].name, [](lv_event_t *) { go(scrSchedule, false); });
-  edDelBtn = iconBtn(ebar, 40, IC_CLOSE, &font_i20, T_HIGH, ON_SURF);  // delete (only shown for an existing schedule)
+  lv_obj_set_style_pad_row(scrSchedEdit, 6, 0);  // header 40 + rollers 72 + days 34 + save 44 + gaps fit the 216 px
+  lv_obj_t *bar = backBar(scrSchedEdit, schedIdx < 0 ? "New schedule" : "Edit schedule", fc[cur].name, [](lv_event_t *) { go(scrSchedule, false); });
+  edCloneBtn = iconBtn(bar, 40, IC_COPY, &font_i20, T_HIGH, ON_SURF);  // copy this schedule to other fancoils
+  lv_obj_add_event_cb(edCloneBtn, [](lv_event_t *) { if (edDays) { cloneDone = 0; go(scrSchedClone, true); } }, LV_EVENT_CLICKED, NULL);
+  edDelBtn = iconBtn(bar, 40, IC_DELETE, &font_i20, T_HIGH, ON_SURF);
+  lv_obj_set_style_opa(edDelBtn, schedIdx < 0 ? LV_OPA_40 : LV_OPA_COVER, 0);  // nothing to delete in a new schedule
   lv_obj_add_event_cb(edDelBtn, [](lv_event_t *) {
+    if (schedIdx < 0) return;
     dialogShow("Delete schedule?", "It will stop running. This cannot be undone.", "Cancel", "Delete", []() {
       if (schedIdx >= 0) { sched[cur][schedIdx].used = false; sched_save(cur); }
       go(scrSchedule, false);
     }, NULL);
   }, LV_EVENT_CLICKED, NULL);
-  lv_obj_t *tr = node(scrSchedEdit, LV_PCT(100), 46);
-  flex(tr, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER);
-  lv_obj_add_event_cb(iconBtn(tr, 40, IC_MINUS, &font_i22, T_HIGH, ON_SURF), [](lv_event_t *) { edStepTime(-15); }, LV_EVENT_CLICKED, NULL);
-  edTimeLbl = lbl(tr, "", &font_n40, ON_SURF);
-  lv_obj_add_event_cb(iconBtn(tr, 40, IC_PLUS, &font_i22, PRIMARY, ON_PRIMARY, false), [](lv_event_t *) { edStepTime(15); }, LV_EVENT_CLICKED, NULL);
-  lv_obj_t *days = node(scrSchedEdit, LV_PCT(100), 36);
+
+  lv_obj_t *mid = node(scrSchedEdit, LV_PCT(100), 72);
+  flex(mid, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 6);
+  static char hourOpts[24 * 3 + 1];
+  if (!hourOpts[0]) for (int h = 0; h < 24; h++) snprintf(hourOpts + h * 3, 4, h < 23 ? "%02d\n" : "%02d", h);
+  edHourR = makeRoller(mid, hourOpts, 56);
+  lv_obj_add_event_cb(edHourR, [](lv_event_t *e) { edH = lv_roller_get_selected((lv_obj_t *)lv_event_get_target(e)); schedEdShow(); }, LV_EVENT_VALUE_CHANGED, NULL);
+  lbl(mid, ":", &font_t22, ON_SURF);
+  edMinR = makeRoller(mid, "00\n15\n30\n45", 56);
+  lv_obj_add_event_cb(edMinR, [](lv_event_t *e) { edM = lv_roller_get_selected((lv_obj_t *)lv_event_get_target(e)) * 15; schedEdShow(); }, LV_EVENT_VALUE_CHANGED, NULL);
+  lv_obj_t *card = button(mid, 0, 72, 4);  // what the schedule does: tap to set it on the Fancoil screen
+  lv_obj_set_flex_grow(card, 1);
+  paint(card, T_HIGH, ON_SURF, 22, true);
+  lv_obj_set_style_pad_hor(card, 12, 0);
+  flex(card, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, 4);
+  lv_obj_t *top = node(card, LV_PCT(100), LV_SIZE_CONTENT);
+  flex(top, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 8);
+  lv_obj_t *circ = iconBtn(top, 28, IC_FLAME, &font_i16, SEC_CONT, ON_SEC_CONT, false);
+  lv_obj_remove_flag(circ, LV_OBJ_FLAG_CLICKABLE);
+  edActIcon = lv_obj_get_child(circ, 0);
+  edActName = lbl(top, "", &font_t18, ON_SURF);
+  lv_obj_set_flex_grow(edActName, 1);
+  lbl(top, IC_CHEV, &font_i18, ON_VAR);
+  edActDetail = lbl(card, "", &font_t14, ON_VAR);
+  lv_obj_add_event_cb(card, [](lv_event_t *) { schedActionOpen(); }, LV_EVENT_CLICKED, NULL);
+
+  lv_obj_t *days = node(scrSchedEdit, LV_PCT(100), 34);
   flex(days, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 4);
   for (int i = 0; i < 7; i++) {
-    edDayBtn[i] = button(days, 0, 36, 0);
+    edDayBtn[i] = button(days, 0, 34, 0);
     lv_obj_set_flex_grow(edDayBtn[i], 1);
-    paint(edDayBtn[i], T_HIGH, ON_VAR, 12, true, PRIMARY, ON_PRIMARY, 18);
+    paint(edDayBtn[i], T_HIGH, ON_VAR, 12, true, PRIMARY, ON_PRIMARY, 17);
     lbl(edDayBtn[i], DAY_SHORT[i], &font_t13);
-    lv_obj_add_event_cb(edDayBtn[i], [](lv_event_t *e) { edDays ^= 1 << (int)(intptr_t)lv_event_get_user_data(e); edShowTime(); }, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    lv_obj_add_event_cb(edDayBtn[i], [](lv_event_t *e) { edDays ^= 1 << (int)(intptr_t)lv_event_get_user_data(e); schedEdShow(); }, LV_EVENT_CLICKED, (void *)(intptr_t)i);
   }
-  lv_obj_t *act = node(scrSchedEdit, LV_PCT(100), 48);
-  flex(act, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, 6);
-  edHeatBtn = button(act, 0, 46, 0);
-  lv_obj_set_flex_grow(edHeatBtn, 1);
-  paint(edHeatBtn, T_HIGH, ON_VAR, 12, true, PRIMARY, ON_PRIMARY, 23);
-  lbl(edHeatBtn, "Heat", &font_t14);
-  lv_obj_add_event_cb(edHeatBtn, [](lv_event_t *) { edHeat = true; edShowTime(); }, LV_EVENT_CLICKED, NULL);
-  edOffBtn = button(act, 0, 46, 0);
-  lv_obj_set_flex_grow(edOffBtn, 1);
-  paint(edOffBtn, T_HIGH, ON_VAR, 12, true, PRIMARY, ON_PRIMARY, 23);
-  lbl(edOffBtn, "Off", &font_t14);
-  lv_obj_add_event_cb(edOffBtn, [](lv_event_t *) { edHeat = false; edShowTime(); }, LV_EVENT_CLICKED, NULL);
-  lv_obj_t *save = button(act, 0, 48, 6);
-  lv_obj_set_flex_grow(save, 1);
-  paint(save, PRIMARY, ON_PRIMARY, 24, false);
-  lbl(save, IC_CHECK, &font_i20);
-  lbl(save, "Save", &font_t15);
-  lv_obj_add_event_cb(save, [](lv_event_t *) {
-    int i = schedIdx;
-    if (i < 0) for (int k = 0; k < N_SCHED; k++) if (!sched[cur][k].used) { i = k; break; }
-    if (i >= 0) { sched[cur][i] = {(uint8_t)edH, (uint8_t)edM, (uint8_t)edDays, edHeat, true, true}; sched_save(cur); }
+  edSave = button(scrSchedEdit, LV_PCT(100), 44, 8);
+  paint(edSave, PRIMARY, ON_PRIMARY, 22, false);
+  lv_obj_set_style_bg_color(edSave, C(CONT), LV_STATE_DISABLED);
+  lv_obj_set_style_text_color(edSave, C(DIS_TEXT), LV_STATE_DISABLED);
+  lv_obj_set_style_border_width(edSave, 1, LV_STATE_DISABLED);
+  lv_obj_set_style_border_color(edSave, C(DIS_BORDER), LV_STATE_DISABLED);
+  lbl(edSave, IC_CHECK, &font_i20);
+  edSaveLbl = lbl(edSave, "Save", &font_t15);
+  lv_obj_add_event_cb(edSave, [](lv_event_t *) {
+    if (edProblem()) return;
+    int i = schedIdx >= 0 ? schedIdx : sched_free(cur);
+    if (i >= 0) { sched[cur][i] = edSched(); sched_save(cur); }
     go(scrSchedule, false);  // rebuilt from the model when it opens
   }, LV_EVENT_CLICKED, NULL);
 }
+static void showEditor() {
+  lv_obj_t *s = scrSchedEdit;  // build first: schedEdShow() touches its widgets
+  lv_roller_set_selected(edHourR, edH, LV_ANIM_OFF);
+  lv_roller_set_selected(edMinR, edM / 15, LV_ANIM_OFF);
+  schedEdShow();
+  go(s, true);
+}
 static void openSchedEditor(int idx) {
-  (void)scrSchedEdit;  // build first: edShowTime() touches its widgets
   schedIdx = idx;
-  if (idx >= 0) { edH = sched[cur][idx].h; edM = sched[cur][idx].m; edDays = sched[cur][idx].days; edHeat = sched[cur][idx].heat; }
-  else { edH = 7; edM = 0; edDays = 0x1F; edHeat = true; }
-  if (idx < 0) lv_obj_add_flag(edDelBtn, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(edDelBtn, LV_OBJ_FLAG_HIDDEN);
-  edShowTime();
-  go(scrSchedEdit, true);
+  if (idx >= 0) {
+    const Sched &s = sched[cur][idx];
+    edH = s.h; edM = s.m / 15 * 15; edDays = s.days; edPwr = s.pwr; edMode = s.mode & 3; edFan = s.fan & 3; edT2 = s.t2; edOn = s.on;
+  } else {  // a new schedule starts from what the fancoil is doing now
+    edH = 7; edM = 0; edDays = 0x1F; edPwr = true; edOn = true;
+    edMode = fc[cur].mode & 3; edFan = fc[cur].fan & 3; edT2 = constrain((int)(fc[cur].target * 2.0f + 0.5f), 20, 60);
+  }
+  showEditor();
+}
+
+// -- Copy to: the draft goes to the fancoils you tap (not the same schedule twice, not into a full list) --
+static int cloneState(int j) {  // 0 can copy, 1 this fancoil, 2 already has it, 3 full, 4 copied just now
+  if (j == cur) return 1;
+  if (cloneDone & (1 << j)) return 4;
+  if (sched_has(j, edSched(), -1)) return 2;
+  if (sched_free(j) < 0) return 3;
+  return 0;
+}
+static void cloneRowShow(int j) {
+  static const char *TXT[5] = {"Copy here", "This fan coil", "Already has this schedule", "Full · 4 of 4", "Copied"};
+  int st = cloneState(j);
+  lv_obj_t *r = cloneRow[j];
+  lv_label_set_text(lv_obj_get_child(lv_obj_get_child(r, 1), 1), TXT[st]);
+  lv_label_set_text(lv_obj_get_child(lv_obj_get_child(r, 0), 0), st == 4 ? IC_CHECK : IC_FAN);
+  lv_obj_set_style_opa(r, st == 0 || st == 4 ? LV_OPA_COVER : LV_OPA_50, 0);
+}
+static void buildSchedClone() {
+  scrSchedClone_ = newScreen();
+  Sched s = edSched();
+  char d[24], a[40], sub[72];
+  daysText(s.days, d, sizeof d);
+  sched_action_text(s, a, sizeof a);
+  snprintf(sub, sizeof sub, "%02d:%02d · %s · %s", s.h, s.m, d, a);
+  backBar(scrSchedClone, "Copy to", sub, [](lv_event_t *) { showEditor(); });
+  cloneList = node(scrSchedClone, LV_PCT(100), 0);
+  lv_obj_set_flex_grow(cloneList, 1);
+  flex(cloneList, LV_FLEX_FLOW_COLUMN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, 6);
+  lv_obj_add_flag(cloneList, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(cloneList, LV_DIR_VER);
+  scrollCue(cloneList);
+  memset(cloneRow, 0, sizeof cloneRow);
+  for (int j = 0; j < N_FC; j++) {
+    if (!fc[j].paired) continue;
+    lv_obj_t *r = cloneRow[j] = settingRow(cloneList, IC_FAN, fc[j].name, "");
+    lv_obj_add_event_cb(r, [](lv_event_t *e) {  // rows stay clickable when they cannot take the copy: a row that is not clickable cannot start a swipe
+      int j = (int)(intptr_t)lv_event_get_user_data(e);
+      if (cloneState(j)) return;
+      sched[j][sched_free(j)] = edSched();
+      sched_save(j);
+      cloneDone |= 1 << j;
+      for (int k = 0; k < N_FC; k++) if (cloneRow[k]) cloneRowShow(k);
+    }, LV_EVENT_CLICKED, (void *)(intptr_t)j);
+    cloneRowShow(j);
+  }
 }
 
 // ---- Fan curve: fan speed on Auto by distance from the target, drawn as a line through draggable dots ----
@@ -2324,7 +2502,9 @@ static void screenGone(lv_obj_t *s) {  // forget pointers into a screen that is 
   if (s == scrWifi_) { wifiSubLbl = NULL; wifiList = NULL; }
   if (s == scrText_) { textTa = textTitle = kbObj = NULL; }
   if (s == scrTime_) { timeList = timeSub = NULL; }
-  if (s == scrSchedule_) schedList = NULL;
+  if (s == scrSchedule_) schedList = schedAddBtn = schedSubLbl = NULL;
+  if (s == scrSchedEdit_) edHourR = edMinR = edActIcon = edActName = edActDetail = edSave = edSaveLbl = edCloneBtn = edDelBtn = NULL;
+  if (s == scrSchedClone_) { cloneList = NULL; memset(cloneRow, 0, sizeof cloneRow); }
   if (s == scrEspNow_) { nodeScroll = NULL; nodeList = pairBtn = pairNote = reorderBtn = espSubLbl = NULL; memset(nodeRow, 0, sizeof nodeRow); reorderMode = false; dragSlot = -1; }
   if (s == scrPairSearch_) { pairStop(); spinArc = NULL; }
 }

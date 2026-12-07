@@ -49,7 +49,7 @@ coil shows up there as a normal `climate` device, but the thermostat does not de
 **Fan curve:** on the Auto fan speed, the fan goes from low to medium to high as the room gets further from the target. Each fan
 coil has its own curve, drawn as a line graph on the hub. You drag, add and remove its dots, and the graph shows which speed applies where.
 
-**Schedules:** four weekly schedules per fan coil, each turning it on in heat mode or off at a set time on chosen days.
+**Schedules:** four weekly schedules per fan coil. Each one sets the fan coil at a time of day on chosen days: off, or on with a mode, a target and a fan speed. A schedule can be copied to other fan coils.
 
 **External temperature:** use any Home Assistant sensor as the room temperature through a blueprint. If the value stops arriving,
 the hub goes back to the node's own sensor after 3 minutes.

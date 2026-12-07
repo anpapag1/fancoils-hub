@@ -40,3 +40,5 @@ extern const lv_font_t font_i14, font_i16, font_i18, font_i20, font_i22, font_i2
 #define IC_LAN "\uEB2F"
 #define IC_REORDER "\uE8FE"
 #define IC_DRAG "\uE25D"
+#define IC_COPY "\uF08A"    // only in font_i20
+#define IC_DELETE "\uE872"  // only in font_i20
