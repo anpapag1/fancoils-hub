@@ -11,19 +11,22 @@ static uint32_t rev = 0;
 uint32_t thermo_rev() { return rev; }
 const char *thermo_status(int i) { return status[i] ? status[i] : "Off"; }
 
-// Fan speed on Auto follows the fan curve of the fancoil: a line through three points (distance from the setpoint, speed line), flat
+// Fan speed on Auto follows the fan curve of the fancoil: a line through its points (distance from the setpoint, speed line), flat
 // before the first and after the last. The fan has off and three speeds, so it takes the one nearest to the line: with points on
 // neighbouring lines the switch sits halfway between them.
 static float curveLevel(const Fancoil &f, float err) {  // 0 = off .. 3 = high, interpolated along the line
   if (err <= f.fanX[0]) return f.fanL[0];
-  for (int i = 0; i < 2; i++)
+  for (int i = 0; i + 1 < f.fanN; i++)
     if (err <= f.fanX[i + 1]) return f.fanL[i] + (f.fanL[i + 1] - f.fanL[i]) * (err - f.fanX[i]) / (f.fanX[i + 1] - f.fanX[i]);
-  return f.fanL[2];
+  return f.fanL[f.fanN - 1];
+}
+int thermo_curve_speed(const Fancoil &f, float err) {
+  int s = (int)floorf(curveLevel(f, err) + 0.5f);
+  return s < 0 ? 0 : s > 3 ? 3 : s;  // 0 = the fan is off (the heating or cooling valve can still be open)
 }
 static uint8_t pickFan(const Fancoil &f, float err) {
   if (f.fan != 0) return f.fan;  // a fixed speed was chosen
-  int s = (int)floorf(curveLevel(f, err) + 0.5f);
-  return s < 0 ? 0 : s > 3 ? 3 : s;  // 0 = the fan is off (the heating or cooling valve can still be open)
+  return thermo_curve_speed(f, err);
 }
 
 static void evaluate(int i) {

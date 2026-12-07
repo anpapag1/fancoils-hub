@@ -203,9 +203,10 @@ static void runCmd(const char *c) {
     if (sl >= 0 && sl < N_FC) {
       if (n >= 2) fc_report(sl, tp, (int8_t)rs);
       Fancoil &f = fc[sl];
-      Serial.printf("FC%d name=%s paired=%d link=%d now=%.1f target=%.1f on=%d mode=%d fan=%d rssi=%d auto=%d broker=%s act=%d outfan=%d status=%s cal=%.1f curve=%.1f:%d/%.1f:%d/%.1f:%d rel=%d%d src=%d lost=%d ext=%d\n", sl, f.name, f.paired, fc_link(sl),
+      char cs[80]; int cl = 0; for (int j = 0; j < f.fanN; j++) cl += snprintf(cs + cl, sizeof cs - cl, "%s%.1f:%d", j ? "/" : "", f.fanX[j], f.fanL[j]);
+      Serial.printf("FC%d name=%s paired=%d link=%d now=%.1f target=%.1f on=%d mode=%d fan=%d rssi=%d auto=%d broker=%s act=%d outfan=%d status=%s cal=%.1f curve=%s rel=%d%d src=%d lost=%d ext=%d\n", sl, f.name, f.paired, fc_link(sl),
                     f.now, f.target, f.on, f.mode, f.fan, f.rssi, g_localAuto, g_broker,
-                    fc_out[sl].action, fc_out[sl].fan, thermo_status(sl), f.calOffset, f.fanX[0], f.fanL[0], f.fanX[1], f.fanL[1], f.fanX[2], f.fanL[2],
+                    fc_out[sl].action, fc_out[sl].fan, thermo_status(sl), f.calOffset, cs,
                     f.relMirror, f.relLock, fc_temp_src(sl), fc_ext_lost(sl), f.extOn);
     }
   } else if (c[0] == 'X') {  // "X slot temp" pretends Home Assistant pushed an external temperature

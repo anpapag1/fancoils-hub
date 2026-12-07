@@ -18,6 +18,24 @@ static uint32_t rev = 0;
 
 static void key(char *k, char c, int i) { snprintf(k, 4, "%c%d", c, i); }
 
+// The fan curve. Default: three points, low at 0.5, medium at 1.5 and high at 2.5 degrees, so the fan goes to medium 1.0 and to high 2.0
+// degrees from the setpoint.
+static void curveDefault(Fancoil &f) {
+  const float x[3] = {0.5f, 1.5f, 2.5f};
+  f.fanN = 3;
+  for (int j = 0; j < FAN_PTS; j++) { f.fanX[j] = j < 3 ? x[j] : FAN_CURVE_MAX; f.fanL[j] = j < 3 ? j + 1 : 3; }
+}
+static void curveFix(Fancoil &f) {  // whatever was stored has to follow the rules: 1..FAN_PTS points, in order, FAN_CURVE_GAP apart
+  f.fanN = constrain(f.fanN, 1, FAN_PTS);
+  for (int j = 0; j < f.fanN; j++) {
+    if (f.fanL[j] > 3) f.fanL[j] = 3;
+    float lo = j ? f.fanX[j - 1] + FAN_CURVE_GAP : 0.0f;
+    float hi = FAN_CURVE_MAX - (f.fanN - 1 - j) * FAN_CURVE_GAP;
+    f.fanX[j] = constrain(f.fanX[j], lo, hi);
+  }
+}
+static const size_t CURVE_BLOB = 1 + FAN_PTS + 4 * FAN_PTS;  // count, speed lines, distances
+
 static void load(int i) {
   Fancoil &f = fc[i];
   char k[4];
@@ -29,10 +47,22 @@ static void load(int i) {
   key(k, 'o', i); f.on = mp.getBool(k, false);
   key(k, 'd', i); f.mode = mp.getUChar(k, 0) & 3;
   key(k, 'f', i); f.fan = mp.getUChar(k, 0) & 3;
-  key(k, 'v', i); f.fanX[0] = constrain(mp.getFloat(k, FAN_X0_DEFAULT), 0.0f, FAN_CURVE_MAX - 2 * FAN_CURVE_GAP);
-  key(k, 'w', i); f.fanX[1] = constrain(mp.getFloat(k, FAN_X1_DEFAULT), f.fanX[0] + FAN_CURVE_GAP, FAN_CURVE_MAX - FAN_CURVE_GAP);
-  key(k, 'x', i); f.fanX[2] = constrain(mp.getFloat(k, FAN_X2_DEFAULT), f.fanX[1] + FAN_CURVE_GAP, FAN_CURVE_MAX);
-  key(k, 'q', i); { uint8_t b = mp.getUChar(k, FAN_L_DEFAULT); for (int j = 0; j < 3; j++) f.fanL[j] = (b >> (2 * j)) & 3; }
+  curveDefault(f);
+  key(k, 'B', i);
+  uint8_t blob[CURVE_BLOB];
+  if (mp.getBytes(k, blob, sizeof blob) == sizeof blob) {
+    f.fanN = blob[0];
+    for (int j = 0; j < FAN_PTS; j++) f.fanL[j] = blob[1 + j];
+    memcpy(f.fanX, blob + 1 + FAN_PTS, 4 * FAN_PTS);
+  } else {  // the three-point curve of the earlier firmware
+    char k2[4];
+    key(k2, 'v', i); f.fanX[0] = mp.getFloat(k2, f.fanX[0]);
+    key(k2, 'w', i); f.fanX[1] = mp.getFloat(k2, f.fanX[1]);
+    key(k2, 'x', i); f.fanX[2] = mp.getFloat(k2, f.fanX[2]);
+    key(k2, 'q', i); uint8_t b = mp.getUChar(k2, 0x39);
+    for (int j = 0; j < 3; j++) f.fanL[j] = (b >> (2 * j)) & 3;
+  }
+  curveFix(f);
   key(k, 'c', i); f.calOffset = constrain(mp.getFloat(k, 0.0f), -5.0f, 5.0f);
   key(k, 'k', i); f.hasKey = mp.getBytes(k, f.key, 16) == 16;
   if (!f.hasKey) memset(f.key, 0, 16);
@@ -55,10 +85,13 @@ static void save(int i) {
   key(k, 'o', i); mp.putBool(k, f.on);
   key(k, 'd', i); mp.putUChar(k, f.mode);
   key(k, 'f', i); mp.putUChar(k, f.fan);
-  key(k, 'v', i); mp.putFloat(k, f.fanX[0]);
-  key(k, 'w', i); mp.putFloat(k, f.fanX[1]);
-  key(k, 'x', i); mp.putFloat(k, f.fanX[2]);
-  key(k, 'q', i); mp.putUChar(k, f.fanL[0] | (f.fanL[1] << 2) | (f.fanL[2] << 4));
+  {
+    uint8_t blob[CURVE_BLOB];
+    blob[0] = f.fanN;
+    for (int j = 0; j < FAN_PTS; j++) blob[1 + j] = f.fanL[j];
+    memcpy(blob + 1 + FAN_PTS, f.fanX, 4 * FAN_PTS);
+    key(k, 'B', i); mp.putBytes(k, blob, sizeof blob);
+  }
   key(k, 'c', i); mp.putFloat(k, f.calOffset);
   key(k, 'k', i); mp.putBytes(k, f.key, 16);
   key(k, 'r', i); mp.putUChar(k, (f.relMirror ? 1 : 0) | (f.relLock ? 4 : 0));

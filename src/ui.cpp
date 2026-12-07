@@ -1331,31 +1331,82 @@ static void openSchedEditor(int idx) {
   go(scrSchedEdit, true);
 }
 
-// ---- Fan curve: fan speed on Auto by distance from the target, drawn as a line with three draggable dots ----
+// ---- Fan curve: fan speed on Auto by distance from the target, drawn as a line through draggable dots ----
+// Drag a dot along the axis and between the rows; tap an empty spot to add a dot; hold a dot to remove it.
 #define CURVE_X0 40      // plot area inside the graph box
 #define CURVE_W 250
 #define CURVE_H 107
 #define CURVE_AXIS 6.0f  // the x axis runs from 0 to this many degrees
 static const int CURVE_Y[4] = {81, 60, 38, 17};  // the rows of off, low, medium and high
-static lv_obj_t *curvePlot, *curveLine, *curveDot[3], *curveRead;
-static lv_point_precise_t curvePts[5];
+static lv_obj_t *curvePlot, *curveLine, *curveDot[FAN_PTS], *curveRead, *curveBand[8];
+static lv_point_precise_t curvePts[FAN_PTS + 2];
+static int curveSel = 0;            // the dot touched last: its values are in the readout
+static uint32_t curveHoldAt = 0;    // when the finger came down on a dot
+static lv_point_t curveDown;        // and where
+static bool curveMoved = false, curveGone = false;
 static int curveX(float d) { return CURVE_X0 + (int)lroundf(d * CURVE_W / CURVE_AXIS); }
 static void curveShow() {
   Fancoil &f = fc[cur];
-  curvePts[0] = {(lv_value_precise_t)curveX(0), (lv_value_precise_t)CURVE_Y[f.fanL[0]]};  // flat, then through the three dots, then flat
-  for (int i = 0; i < 3; i++) curvePts[i + 1] = {(lv_value_precise_t)curveX(f.fanX[i]), (lv_value_precise_t)CURVE_Y[f.fanL[i]]};
-  curvePts[4] = {(lv_value_precise_t)curveX(CURVE_AXIS), (lv_value_precise_t)CURVE_Y[f.fanL[2]]};
-  lv_line_set_points(curveLine, curvePts, 5);
-  for (int i = 0; i < 3; i++) lv_obj_set_pos(curveDot[i], curveX(f.fanX[i]) - 9, CURVE_Y[f.fanL[i]] - 9);
+  const int n = f.fanN;
+  if (curveSel >= n) curveSel = n - 1;
+  curvePts[0] = {(lv_value_precise_t)curveX(0), (lv_value_precise_t)CURVE_Y[f.fanL[0]]};  // flat, then through the dots, then flat
+  for (int i = 0; i < n; i++) curvePts[i + 1] = {(lv_value_precise_t)curveX(f.fanX[i]), (lv_value_precise_t)CURVE_Y[f.fanL[i]]};
+  curvePts[n + 1] = {(lv_value_precise_t)curveX(CURVE_AXIS), (lv_value_precise_t)CURVE_Y[f.fanL[n - 1]]};
+  lv_line_set_points(curveLine, curvePts, n + 2);
+  for (int i = 0; i < FAN_PTS; i++) {
+    if (i >= n) { lv_obj_add_flag(curveDot[i], LV_OBJ_FLAG_HIDDEN); continue; }
+    lv_obj_remove_flag(curveDot[i], LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_pos(curveDot[i], curveX(f.fanX[i]) - 9, CURVE_Y[f.fanL[i]] - 9);
+    lv_obj_set_style_border_width(curveDot[i], i == curveSel ? 5 : 3, 0);
+  }
+  // the zones: which speed the fan runs on, how far from the setpoint. A tint behind the line, and the ranges as text under the graph
+  struct Zone { float a, b; int sp; } zs[8];
+  int nz = 0;
+  for (int i = 0; i <= 60; i++) {
+    float e = i / 10.0f;
+    int sp = thermo_curve_speed(f, e);
+    if (nz && zs[nz - 1].sp == sp) zs[nz - 1].b = e;
+    else if (nz < 8) zs[nz++] = {e, e, sp};
+    else zs[nz - 1].b = e;
+  }
   static const char *nm[4] = {"Off", "Low", "Med", "High"};
-  char b[64];
-  snprintf(b, sizeof b, "%.1f° %s  ·  %.1f° %s  ·  %.1f° %s", f.fanX[0], nm[f.fanL[0]], f.fanX[1], nm[f.fanL[1]], f.fanX[2], nm[f.fanL[2]]);
-  lv_label_set_text(curveRead, b);
+  char txt[160];
+  int tl = 0, lineLen = 0;
+  txt[0] = 0;
+  for (int z = 0; z < 8; z++) {
+    if (z >= nz) { lv_obj_add_flag(curveBand[z], LV_OBJ_FLAG_HIDDEN); continue; }
+    float x1 = z + 1 < nz ? zs[z + 1].a : CURVE_AXIS;
+    lv_obj_set_pos(curveBand[z], curveX(zs[z].a), CURVE_Y[3]);
+    lv_obj_set_size(curveBand[z], curveX(x1) - curveX(zs[z].a), CURVE_Y[0] - CURVE_Y[3]);
+    lv_obj_set_style_bg_opa(curveBand[z], zs[z].sp == 0 ? LV_OPA_TRANSP : zs[z].sp == 1 ? LV_OPA_20 : zs[z].sp == 2 ? LV_OPA_40 : LV_OPA_60, 0);
+    lv_obj_remove_flag(curveBand[z], LV_OBJ_FLAG_HIDDEN);
+    char piece[24];
+    if (zs[z].b >= CURVE_AXIS - 0.05f) snprintf(piece, sizeof piece, "%s %.1f+", nm[zs[z].sp], zs[z].a);
+    else snprintf(piece, sizeof piece, "%s %.1f-%.1f", nm[zs[z].sp], zs[z].a, zs[z].b);
+    int pl = (int)strlen(piece);
+    if (z && lineLen + 5 + pl > 44) { tl += snprintf(txt + tl, sizeof txt - tl, "\n"); lineLen = 0; }  // wrap between zones, never inside a range
+    else if (z) { tl += snprintf(txt + tl, sizeof txt - tl, "  ·  "); lineLen += 5; }
+    tl += snprintf(txt + tl, sizeof txt - tl, "%s", piece);
+    lineLen += pl;
+  }
+  lv_label_set_text(curveRead, txt);
 }
-static void curveSet(int i, float v, int lvl) {  // dot i moves to distance v on speed line lvl; the dots keep their order along the axis
+static bool curveTouch(float *d, int *lvl, lv_point_t *p) {  // where the finger is: distance on the axis and the nearest speed row
+  lv_indev_t *in = lv_indev_active();
+  if (!in) return false;
+  lv_indev_get_point(in, p);
+  lv_area_t a;
+  lv_obj_get_coords(curvePlot, &a);
+  *d = roundf((p->x - a.x1 - CURVE_X0) * CURVE_AXIS / CURVE_W / FAN_CURVE_STEP) * FAN_CURVE_STEP;  // snaps to the steps
+  int py = p->y - a.y1;
+  *lvl = 0;
+  for (int k = 1; k < 4; k++) if (abs(py - CURVE_Y[k]) < abs(py - CURVE_Y[*lvl])) *lvl = k;
+  return true;
+}
+static void curveSet(int i, float v, int lvl) {  // dot i moves to distance v on speed line lvl; the dots keep their order
   Fancoil &f = fc[cur];
   float lo = i == 0 ? 0.0f : f.fanX[i - 1] + FAN_CURVE_GAP;
-  float hi = i == 2 ? FAN_CURVE_MAX : f.fanX[i + 1] - FAN_CURVE_GAP;
+  float hi = i == f.fanN - 1 ? FAN_CURVE_MAX : f.fanX[i + 1] - FAN_CURVE_GAP;
   v = constrain(v, lo, hi);
   if (fabsf(v - f.fanX[i]) < 0.001f && lvl == f.fanL[i]) return;
   f.fanX[i] = v;
@@ -1363,23 +1414,70 @@ static void curveSet(int i, float v, int lvl) {  // dot i moves to distance v on
   model_touch(cur);
   curveShow();
 }
-static void curveDrag(lv_event_t *e) {
-  lv_indev_t *in = lv_indev_active();
-  if (!in) return;
+static void curveAdd(float v, int lvl) {  // a new dot, in its place along the axis; not too close to the others
+  Fancoil &f = fc[cur];
+  if (f.fanN >= FAN_PTS || v < 0 || v > FAN_CURVE_MAX) return;
+  int at = 0;
+  while (at < f.fanN && f.fanX[at] < v) at++;
+  if (at > 0 && v - f.fanX[at - 1] < FAN_CURVE_GAP - 0.001f) return;
+  if (at < f.fanN && f.fanX[at] - v < FAN_CURVE_GAP - 0.001f) return;
+  for (int j = f.fanN; j > at; j--) { f.fanX[j] = f.fanX[j - 1]; f.fanL[j] = f.fanL[j - 1]; }
+  f.fanX[at] = v;
+  f.fanL[at] = lvl;
+  f.fanN++;
+  curveSel = at;
+  model_touch(cur);
+  curveShow();
+}
+static void curveRemove(int i) {
+  Fancoil &f = fc[cur];
+  if (f.fanN <= 1) return;  // a curve keeps at least one dot
+  for (int j = i; j < f.fanN - 1; j++) { f.fanX[j] = f.fanX[j + 1]; f.fanL[j] = f.fanL[j + 1]; }
+  f.fanN--;
+  curveSel = i < f.fanN ? i : f.fanN - 1;
+  model_touch(cur);
+  curveShow();
+}
+static void curveDotEvent(lv_event_t *e) {
+  int i = (int)(intptr_t)lv_event_get_user_data(e);
+  lv_event_code_t code = lv_event_get_code(e);
+  float d;
+  int lvl;
   lv_point_t p;
-  lv_indev_get_point(in, &p);
-  lv_area_t a;
-  lv_obj_get_coords(curvePlot, &a);
-  float d = (p.x - a.x1 - CURVE_X0) * CURVE_AXIS / CURVE_W;
-  int py = p.y - a.y1, lvl = 0;
-  for (int k = 1; k < 4; k++) if (abs(py - CURVE_Y[k]) < abs(py - CURVE_Y[lvl])) lvl = k;  // the nearest speed line
-  curveSet((int)(intptr_t)lv_event_get_user_data(e), roundf(d / FAN_CURVE_STEP) * FAN_CURVE_STEP, lvl);  // snaps to the steps
+  if (code == LV_EVENT_PRESSED) {
+    curveMoved = curveGone = false;
+    curveHoldAt = millis();
+    curveSel = i;
+    if (curveTouch(&d, &lvl, &p)) curveDown = p;
+    curveShow();
+  } else if (code == LV_EVENT_PRESSING) {
+    if (curveGone || !curveTouch(&d, &lvl, &p)) return;
+    if (!curveMoved && abs(p.x - curveDown.x) < 7 && abs(p.y - curveDown.y) < 7) {  // still held: after a moment the dot goes
+      if (millis() - curveHoldAt > 900) { curveGone = true; curveRemove(i); }
+      return;
+    }
+    curveMoved = true;
+    curveSet(i, d, lvl);
+  }
+}
+static void curveTap(lv_event_t *) {  // a tap on the empty graph adds a dot there
+  float d;
+  int lvl;
+  lv_point_t p;
+  if (curveTouch(&d, &lvl, &p)) curveAdd(d, lvl);
 }
 static void buildCurve() {
   scrCurve_ = newScreen();
   lv_obj_set_style_pad_row(scrCurve, 6, 0);
   backBar(scrCurve, "Fan curve", fc[cur].name, toMoreBack);
   curvePlot = node(scrCurve, LV_PCT(100), CURVE_H);
+  lv_obj_add_flag(curvePlot, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(curvePlot, curveTap, LV_EVENT_CLICKED, NULL);
+  for (int z = 0; z < 8; z++) {  // zone tints, behind everything else
+    curveBand[z] = node(curvePlot, 0, 0);
+    lv_obj_set_style_bg_color(curveBand[z], C(PRIMARY), 0);
+    lv_obj_add_flag(curveBand[z], LV_OBJ_FLAG_HIDDEN);
+  }
   for (int d = 0; d <= (int)CURVE_AXIS; d++) {  // one vertical grid line per degree
     lv_obj_t *g = node(curvePlot, 1, CURVE_Y[0] - CURVE_Y[3] + 10);
     lv_obj_set_pos(g, curveX((float)d), CURVE_Y[3] - 5);
@@ -1414,7 +1512,7 @@ static void buildCurve() {
   lv_obj_set_style_line_width(curveLine, 6, 0);
   lv_obj_set_style_line_color(curveLine, C(PRIMARY), 0);
   lv_obj_set_style_line_rounded(curveLine, true, 0);
-  for (int i = 0; i < 3; i++) {  // the dots on the line
+  for (int i = 0; i < FAN_PTS; i++) {  // the dots on the line (the ones past the count stay hidden)
     lv_obj_t *dot = lv_obj_create(curvePlot);
     lv_obj_remove_style_all(dot);
     lv_obj_remove_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
@@ -1427,16 +1525,18 @@ static void buildCurve() {
     lv_obj_set_style_bg_color(dot, C(ON_VAR), LV_STATE_PRESSED);
     lv_obj_set_style_border_width(dot, 3, 0);
     lv_obj_set_style_border_color(dot, C(PRIMARY), 0);
-    lv_obj_add_event_cb(dot, curveDrag, LV_EVENT_PRESSING, (void *)(intptr_t)i);
+    lv_obj_add_event_cb(dot, curveDotEvent, LV_EVENT_PRESSED, (void *)(intptr_t)i);
+    lv_obj_add_event_cb(dot, curveDotEvent, LV_EVENT_PRESSING, (void *)(intptr_t)i);
     curveDot[i] = dot;
   }
   curveRead = lbl(scrCurve, "", &font_t13, ON_SURF);
   lv_obj_set_width(curveRead, LV_PCT(100));
   lv_label_set_long_mode(curveRead, LV_LABEL_LONG_WRAP);
   lv_obj_set_style_text_align(curveRead, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_t *cap = captionLbl(scrCurve, "Drag the dots along the axis and between the lines.");
+  lv_obj_t *cap = captionLbl(scrCurve, "Tap the graph to add a dot. Hold a dot to remove it.");
   lv_obj_set_width(cap, LV_PCT(100));
   lv_obj_set_style_text_align(cap, LV_TEXT_ALIGN_CENTER, 0);
+  curveSel = 0;
   curveShow();
 }
 
