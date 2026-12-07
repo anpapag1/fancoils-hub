@@ -71,7 +71,7 @@ static void load(int i) {
   key(k, 'c', i); f.calOffset = constrain(mp.getFloat(k, 0.0f), -5.0f, 5.0f);
   key(k, 'k', i); f.hasKey = mp.getBytes(k, f.key, 16) == 16;
   if (!f.hasKey) memset(f.key, 0, 16);
-  key(k, 'r', i); { uint8_t r = mp.getUChar(k, 0); f.relMirror = r & 1; f.relLock = r & 4; f.wide = r & 8; }
+  key(k, 'r', i); { uint8_t r = mp.getUChar(k, 0); f.relMirror = r & 1; f.wide = r & 8; }
   key(k, 'M', i); f.mirrorOf = mp.getChar(k, -1);
   f.fake = false;
   key(k, 'u', i); f.extOn = mp.getBool(k, true);
@@ -108,7 +108,7 @@ static void save(int i) {
   }
   key(k, 'c', i); mp.putFloat(k, f.calOffset);
   key(k, 'k', i); mp.putBytes(k, f.key, 16);
-  key(k, 'r', i); mp.putUChar(k, (f.relMirror ? 1 : 0) | (f.relLock ? 4 : 0) | (f.wide ? 8 : 0));
+  key(k, 'r', i); mp.putUChar(k, (f.relMirror ? 1 : 0) | (f.wide ? 8 : 0));
   key(k, 'M', i); mp.putChar(k, f.mirrorOf);
   key(k, 'u', i); mp.putBool(k, f.extOn);
 }

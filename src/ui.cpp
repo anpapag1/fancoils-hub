@@ -16,6 +16,18 @@
 #include "wifi_mgr.h"
 #include "ui.h"
 
+// A drag that cannot scroll anything must not end as a tap on the widget it started on. main.cpp cancels such a press (touch_cb), except on
+// widgets that are dragged themselves: they carry this flag (sliders are recognised by their class).
+#define KEEP_PRESS LV_OBJ_FLAG_USER_1
+bool ui_touch_keeps_press(int x, int y) {
+  lv_point_t p = {x, y};
+  lv_obj_t *o = lv_indev_search_obj(lv_layer_top(), &p);
+  if (!o) o = lv_indev_search_obj(lv_screen_active(), &p);
+  for (; o; o = lv_obj_get_parent(o))
+    if (lv_obj_has_flag(o, KEEP_PRESS) || lv_obj_check_type(o, &lv_slider_class)) return true;
+  return false;
+}
+
 static void openColorList();
 
 // ---- design tokens (Figma: "M3 Expressive / Dark"; light palette is the same roles, inverted) ----
@@ -202,7 +214,7 @@ struct CardW { lv_obj_t *card, *name, *temp, *modeIcon, *target, *power, *fanBtn
 static CardW cw[N_FC];  // the card of each fancoil that is on Home (card = NULL otherwise)
 static lv_obj_t *dName, *dNow, *dPower, *dPowerLbl, *dSet, *dMode[4], *dFan[4], *dMinus, *dPlus, *dModes, *dFans, *dSetRow;
 // Detail controls that do nothing right now (offline, unpaired, or locked while off) are dimmed
-static bool detailLocked(int i) { return fc_link(i) != FC_ONLINE || (fc[i].relLock && !fc[i].on); }
+static bool detailLocked(int i) { return fc_link(i) != FC_ONLINE; }
 
 static void espSubText(char *es, size_t n) {  // Connections > Fan coils: "2 paired · ch 7"
   int c = fc_paired_count();
@@ -229,9 +241,9 @@ static void refreshAll() {
     if (!c.card) continue;  // not on Home
     int link = fc_link(i);
     bool ok = link == FC_ONLINE;
-    if (ok) lv_obj_add_flag(c.card, LV_OBJ_FLAG_CLICKABLE); else lv_obj_remove_flag(c.card, LV_OBJ_FLAG_CLICKABLE);  // a fancoil we cannot reach cannot be opened
+    lv_obj_add_flag(c.card, LV_OBJ_FLAG_CLICKABLE);  // always: a card that is not clickable cannot start a swipe. openDetail() ignores the ones we cannot reach
     // Three looks: online = full card; offline = dimmed card with just the name and "Offline"; not paired = empty slot,
-    // only the outline on the screen background. Offline and empty cards cannot be opened (not clickable).
+    // only the outline on the screen background. Offline and empty cards cannot be opened (openDetail ignores them) but can still be swiped.
     lv_obj_t *info = lv_obj_get_parent(c.name), *qa = lv_obj_get_parent(c.power);
     auto hide = [](lv_obj_t *o, bool h) { if (h) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); };
     hide(info, link == FC_UNPAIRED);
@@ -459,7 +471,7 @@ static void buildHome() {
 // ---- Detail ----
 static void onPower(lv_event_t *) { if (fc_link(cur)) return; fc[cur].on = !fc[cur].on; model_touch(cur); refreshAll(); }
 static void stepTarget(lv_event_t *e) {
-  if (detailLocked(cur)) return;  // offline / unpaired / locked while off
+  if (detailLocked(cur)) return;  // offline / unpaired
   float d = (float)(intptr_t)lv_event_get_user_data(e) * 0.5f;
   fc[cur].target = constrain(fc[cur].target + d, 10.0f, 30.0f);
   model_touch(cur);
@@ -1074,7 +1086,7 @@ static void openPicker(lv_event_t *e) {
   flex(row, LV_FLEX_FLOW_ROW, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, 8);
   pkSV = lv_canvas_create(row);
   lv_canvas_set_buffer(pkSV, svBuf, SVW, SVH, LV_COLOR_FORMAT_RGB565);
-  lv_obj_add_flag(pkSV, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(pkSV, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | KEEP_PRESS));
   lv_obj_remove_flag(pkSV, LV_OBJ_FLAG_SCROLLABLE);
   pkCurSV = cursorRing(pkSV, 16);
   lv_obj_add_event_cb(pkSV, onPickSV, LV_EVENT_PRESSING, NULL);
@@ -1083,7 +1095,7 @@ static void openPicker(lv_event_t *e) {
 
   pkHue = lv_canvas_create(row);
   lv_canvas_set_buffer(pkHue, hueBuf, HUW, SVH, LV_COLOR_FORMAT_RGB565);
-  lv_obj_add_flag(pkHue, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(pkHue, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | KEEP_PRESS));
   lv_obj_remove_flag(pkHue, LV_OBJ_FLAG_SCROLLABLE);
   pkCurHue = node(pkHue, HUW, 4);
   lv_obj_set_style_bg_opa(pkCurHue, LV_OPA_COVER, 0);
@@ -1291,11 +1303,6 @@ static void buildRelations() {
     lv_label_set_text(lv_obj_get_child(lv_obj_get_child(lv_obj_get_parent((lv_obj_t *)lv_event_get_target(e)), 1), 1), t);
     model_touch(cur);
     model_bump();
-    refreshAll();
-  });
-  switchRow(scrRelations, IC_POWER, "Lock when off", "Ignore touch while off", fc[cur].relLock, [](lv_event_t *e) {
-    fc[cur].relLock = lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED);
-    model_touch(cur);
     refreshAll();
   });
 }
@@ -1603,7 +1610,7 @@ static void buildCurve() {
     lv_obj_t *dot = lv_obj_create(curvePlot);
     lv_obj_remove_style_all(dot);
     lv_obj_remove_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(dot, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | KEEP_PRESS));
     lv_obj_set_size(dot, 18, 18);
     lv_obj_set_ext_click_area(dot, 9);
     lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
@@ -1819,6 +1826,7 @@ static void refreshNodes() {
       }, LV_EVENT_CLICKED, (void *)(intptr_t)i);
       lv_obj_t *h = button(r, 48, 44, 0);              // the grab area
       lv_obj_remove_flag(h, LV_OBJ_FLAG_SCROLL_CHAIN);  // dragging the handle must not scroll the list
+      lv_obj_add_flag(h, KEEP_PRESS);
       lbl(h, IC_DRAG, &font_i22, ON_VAR);
       lv_obj_add_event_cb(h, dragEvent, LV_EVENT_ALL, (void *)(intptr_t)i);
       continue;

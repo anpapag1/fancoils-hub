@@ -7,6 +7,7 @@ bool ui_is_light();  // current theme (also read by the MQTT task)
 void ui_set_token(bool light, int idx, uint32_t hex);  // set one theme colour (persisted) and rebuild
 void ui_dump_palettes();
 void ui_open_colors();
+bool ui_touch_keeps_press(int x, int y);  // touch hook: does the widget under this point want the press to continue while dragged (sliders, colour picker, dots, drag handles)
 bool ui_activity(bool pressed);  // touch poll hook: true = swallow this press (it only woke the screen)
 void ui_power_tick();            // call every loop: dim / backlight off after inactivity
 void ui_set_power(int dimS, int level, int offS);  // dev helper

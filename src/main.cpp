@@ -59,25 +59,51 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
   lv_display_flush_ready(disp);
 }
 
-static void touch_cb(lv_indev_t *, lv_indev_data_t *d) {
-  bool pressed = false;
+// The XPT2046 is noisy: the first sample after a touch is often off, the contact drops out for a read or two in the middle of a drag, and the
+// position jitters a few pixels. Unfiltered, a drag turns into a release (a tap on whatever was under the finger) or never starts scrolling.
+static void touch_cb(lv_indev_t *indev, lv_indev_data_t *d) {
+  static bool down = false;     // what LVGL was told last
+  static uint8_t seen = 0;      // consecutive samples of this touch
+  static uint32_t lostAt = 0;   // last time the panel really reported a touch
+  static int fx = 0, fy = 0;    // filtered position
+  bool raw = false, injected = false;
   int px = 0, py = 0;
-  if (fakeDown || (int32_t)(fakeUntil - millis()) > 0) {  // injected tap / remote drag
-    pressed = true; px = fakeX; py = fakeY;
+  if (fakeDown || (int32_t)(fakeUntil - millis()) > 0) {  // injected tap / remote drag: already clean
+    raw = injected = true; px = fakeX; py = fakeY;
   } else if (ts.tirqTouched() && ts.touched()) {
     TS_Point p = ts.getPoint();
     px = constrain(map(p.x, TS_X_MIN, TS_X_MAX, 0, SCREEN_W - 1), 0, SCREEN_W - 1);
     py = constrain(map(p.y, TS_Y_MIN, TS_Y_MAX, 0, SCREEN_H - 1), 0, SCREEN_H - 1);
-    pressed = true;
+    raw = true;
 #if TOUCH_DEBUG
-    Serial.printf("touch raw(%d,%d) -> px(%d,%d)\n", p.x, p.y, px, py);
+    Serial.printf("touch raw(%d,%d) -> px(%d,%d)
+", p.x, p.y, px, py);
 #endif
   }
+  bool pressed = false;
+  if (raw) {
+    lostAt = millis();
+    if (injected) { fx = px; fy = py; seen = 2; }
+    else if (seen == 0) { fx = px; fy = py; seen = 1; }               // the first sample is not trusted: wait for the second
+    else if (seen == 1) { fx = px; fy = py; seen = 2; }
+    else { if (abs(px - fx) > 1) fx = (fx + px + 1) / 2; if (abs(py - fy) > 1) fy = (fy + py + 1) / 2; }  // light smoothing, no jitter
+    pressed = seen >= 2;
+  } else if (down && millis() - lostAt < 60) {
+    pressed = true;                                                     // a short drop-out inside a touch is not a release
+  } else {
+    seen = 0;
+  }
   if (ui_activity(pressed)) pressed = false;  // the press that wakes a dark screen is not a UI press
-  static int lastX = 0, lastY = 0;            // keep the last touch position on release: LVGL reads it then (sliders!)
-  if (pressed) { lastX = px; lastY = py; }
-  d->point.x = lastX;
-  d->point.y = lastY;
+  static int ox = 0, oy = 0;
+  static bool keep = false, cancelled = false;
+  if (pressed && !down) { ox = fx; oy = fy; cancelled = false; keep = ui_touch_keeps_press(fx, fy); }
+  if (pressed && !cancelled && !keep && (abs(fx - ox) > 14 || abs(fy - oy) > 14) && !lv_indev_get_scroll_obj(indev)) {
+    lv_indev_wait_release(indev);  // dragged where nothing scrolls: the release is not a tap on what was under the finger at the start
+    cancelled = true;
+  }
+  down = pressed;
+  d->point.x = fx;  // the last position stays on release: LVGL reads it then (sliders!)
+  d->point.y = fy;
   d->state = pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
@@ -137,6 +163,8 @@ void setup() {
   lv_indev_t *indev = lv_indev_create();
   lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(indev, touch_cb);
+  lv_timer_set_period(lv_indev_get_read_timer(indev), 15);   // sample the finger twice as often as the default 30 ms: drags follow better
+  lv_indev_set_scroll_limit(indev, 8);   // a drag starts after 8 px (10 by default) and then cancels the tap
 
   model_init();
   sched_init();
@@ -218,10 +246,10 @@ static void runCmd(const char *c) {
       if (n >= 2) fc_report(sl, tp, (int8_t)rs);
       Fancoil &f = fc[sl];
       char cs[80]; int cl = 0; for (int j = 0; j < f.fanN; j++) cl += snprintf(cs + cl, sizeof cs - cl, "%s%.1f:%d", j ? "/" : "", f.fanX[j], f.fanL[j]);
-      Serial.printf("FC%d name=%s paired=%d link=%d now=%.1f target=%.1f on=%d mode=%d fan=%d rssi=%d auto=%d broker=%s act=%d outfan=%d status=%s cal=%.1f curve=%s rel=%d%d src=%d lost=%d ext=%d\n", sl, f.name, f.paired, fc_link(sl),
+      Serial.printf("FC%d name=%s paired=%d link=%d now=%.1f target=%.1f on=%d mode=%d fan=%d rssi=%d auto=%d broker=%s act=%d outfan=%d status=%s cal=%.1f curve=%s rel=%d src=%d lost=%d ext=%d\n", sl, f.name, f.paired, fc_link(sl),
                     f.now, f.target, f.on, f.mode, f.fan, f.rssi, g_localAuto, g_broker,
                     fc_out[sl].action, fc_out[sl].fan, thermo_status(sl), f.calOffset, cs,
-                    f.relMirror, f.relLock, fc_temp_src(sl), fc_ext_lost(sl), f.extOn);
+                    f.relMirror, fc_temp_src(sl), fc_ext_lost(sl), f.extOn);
     }
   } else if (c[0] == 'X') {  // "X slot temp" pretends Home Assistant pushed an external temperature
     int sl = -1; float tp = NAN;

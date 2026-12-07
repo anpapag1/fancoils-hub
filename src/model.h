@@ -30,7 +30,6 @@ struct Fancoil {
   bool relMirror;    // copy on/mode/target/fan from the fancoil in mirrorOf
   int8_t mirrorOf;   // slot that this one mirrors while relMirror is on (-1 = none)
   bool wide;         // Home card: false = auto (two cards share a page), true = the card takes a whole page
-  bool relLock;      // ignore the controls while the fancoil is off
   bool extOn;        // use the temperature Home Assistant sends (when fresh) instead of the node's own sensor
   // radio link
   uint8_t key[16];   // ESP-NOW link key shared with the node (set at pairing)

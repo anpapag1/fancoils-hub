@@ -87,7 +87,6 @@ run on the hub's clock, which it sets over NTP once it is on Wi-Fi (time zone un
 
 - **Mirror the other fan coil**: copies power, mode, target and fan speed from the other one, and keeps following it.
 - **External temperature**: described above.
-- **Lock when off**: ignores touches on that fan coil's card while it is off.
 
 ## Display
 
