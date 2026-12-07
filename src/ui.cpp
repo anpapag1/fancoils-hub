@@ -1337,8 +1337,9 @@ static void openSchedEditor(int idx) {
 #define CURVE_W 250
 #define CURVE_H 107
 #define CURVE_AXIS 6.0f  // the x axis runs from 0 to this many degrees
-static const int CURVE_Y[4] = {81, 60, 38, 17};  // the rows of off, low, medium and high
-static lv_obj_t *curvePlot, *curveLine, *curveDot[FAN_PTS], *curveBand[8];
+static int CURVE_Y[4] = {81, 60, 38, 17};  // the rows of off, low, medium and high (set in buildCurve from the space the graph gets)
+#define CURVE_ZONES 16   // the most speed zones a curve can have: 6 dots zig-zagging between Off and High give 16
+static lv_obj_t *curvePlot, *curveLine, *curveDot[FAN_PTS], *curveBand[CURVE_ZONES];
 static lv_point_precise_t curvePts[FAN_PTS + 2];
 static int curveSel = 0;            // the dot touched last: its values are in the readout
 static uint32_t curveHoldAt = 0;    // when the finger came down on a dot
@@ -1360,16 +1361,16 @@ static void curveShow() {
     lv_obj_set_style_border_width(curveDot[i], i == curveSel ? 5 : 3, 0);
   }
   // the zones: which speed the fan runs on, how far from the setpoint, as a tint behind the line (darker = faster)
-  struct Zone { float a, b; int sp; } zs[8];
+  struct Zone { float a, b; int sp; } zs[CURVE_ZONES];
   int nz = 0;
   for (int i = 0; i <= 60; i++) {
     float e = i / 10.0f;
     int sp = thermo_curve_speed(f, e);
     if (nz && zs[nz - 1].sp == sp) zs[nz - 1].b = e;
-    else if (nz < 8) zs[nz++] = {e, e, sp};
+    else if (nz < CURVE_ZONES) zs[nz++] = {e, e, sp};
     else zs[nz - 1].b = e;
   }
-  for (int z = 0; z < 8; z++) {
+  for (int z = 0; z < CURVE_ZONES; z++) {
     if (z >= nz) { lv_obj_add_flag(curveBand[z], LV_OBJ_FLAG_HIDDEN); continue; }
     float x1 = z + 1 < nz ? zs[z + 1].a : CURVE_AXIS;
     lv_obj_set_pos(curveBand[z], curveX(zs[z].a), CURVE_Y[3]);
@@ -1457,10 +1458,18 @@ static void buildCurve() {
   scrCurve_ = newScreen();
   lv_obj_set_style_pad_row(scrCurve, 6, 0);
   backBar(scrCurve, "Fan curve", fc[cur].name, toMoreBack);
-  curvePlot = node(scrCurve, LV_PCT(100), CURVE_H);
+  curvePlot = node(scrCurve, LV_PCT(100), 0);
+  lv_obj_set_flex_grow(curvePlot, 1);  // the graph takes all the space between the bar and the caption
+  lv_obj_t *cap = captionLbl(scrCurve, "Tap the graph to add a dot. Hold a dot to remove it.");
+  lv_obj_set_width(cap, LV_PCT(100));
+  lv_obj_set_style_text_align(cap, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_update_layout(scrCurve);
+  const int curveH = lv_obj_get_height(curvePlot);
+  const int rowTop = 8, rowBase = curveH - 24;  // room for the degrees under the lowest row
+  for (int k = 0; k < 4; k++) CURVE_Y[k] = rowBase - (int)lroundf(k * (rowBase - rowTop) / 3.0f);
   lv_obj_add_flag(curvePlot, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(curvePlot, curveTap, LV_EVENT_CLICKED, NULL);
-  for (int z = 0; z < 8; z++) {  // zone tints, behind everything else
+  for (int z = 0; z < CURVE_ZONES; z++) {  // zone tints, behind everything else
     curveBand[z] = node(curvePlot, 0, 0);
     lv_obj_set_style_bg_color(curveBand[z], C(PRIMARY), 0);
     lv_obj_add_flag(curveBand[z], LV_OBJ_FLAG_HIDDEN);
@@ -1495,7 +1504,7 @@ static void buildCurve() {
   curveLine = lv_line_create(curvePlot);
   lv_obj_remove_style_all(curveLine);
   lv_obj_set_pos(curveLine, 0, 0);
-  lv_obj_set_size(curveLine, 296, CURVE_H);
+  lv_obj_set_size(curveLine, 296, curveH);
   lv_obj_set_style_line_width(curveLine, 6, 0);
   lv_obj_set_style_line_color(curveLine, C(PRIMARY), 0);
   lv_obj_set_style_line_rounded(curveLine, true, 0);
@@ -1516,9 +1525,6 @@ static void buildCurve() {
     lv_obj_add_event_cb(dot, curveDotEvent, LV_EVENT_PRESSING, (void *)(intptr_t)i);
     curveDot[i] = dot;
   }
-  lv_obj_t *cap = captionLbl(scrCurve, "Tap the graph to add a dot. Hold a dot to remove it.");
-  lv_obj_set_width(cap, LV_PCT(100));
-  lv_obj_set_style_text_align(cap, LV_TEXT_ALIGN_CENTER, 0);
   curveSel = 0;
   curveShow();
 }
