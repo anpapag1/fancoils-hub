@@ -41,25 +41,27 @@ status reads "No data" and the outputs stay off.
   <img src="images/fancurve-light.png" alt="Fan curve" width="31%">
 </p>
 
-The fan curve decides the fan speed while the fan is on Auto. It is a set of two distances, per fan coil, measured from the target
-temperature (heating: target minus room temperature; cooling: room temperature minus target):
+The fan curve decides the fan speed while the fan is on Auto. It is a line graph, one per fan coil. The horizontal axis is the
+distance from the target (heating: target minus room temperature; cooling: room temperature minus target), from 0 to 6 °C. The
+vertical axis is the fan speed. The line is flat on Low, rises to Medium, rises to High, and then stays flat.
 
-| Distance from the target | Fan speed |
+Open More > Fan curve and drag the three dots along the line:
+
+| Dot | What it sets |
 |---|---|
-| less than "Medium from" | low |
-| "Medium from" up to "High from" | medium |
-| "High from" or more | high |
+| First (on Low) | where the line starts to rise |
+| Second (on Med) | where the line reaches medium |
+| Third (on High) | where the line reaches high |
 
-Open More > Fan curve. The screen is a graph: the horizontal axis is the distance from the target (0 to 6 °C), the vertical axis is the
-fan speed, and the curve is drawn as three blocks that get darker as the fan gets faster. Drag the two dots to move the steps:
-the lower dot sets "Medium from" and the upper dot sets "High from". They snap to 0.5 °C, and the values appear under the graph.
+The values appear under the graph. Dots snap to 0.1 °C, stay at least 0.3 °C apart and cannot pass each other.
 
-"Medium from" goes from 0.5 to 4.5 °C. "High from" is always at least 0.5 °C above it and at most 5.0 °C; dragging "Medium from"
-past it pushes "High from" along. The defaults are 1.0 °C and 2.0 °C. Heating or cooling always starts on low, because it only starts
-once the room is 0.5 °C from the target.
+The fan has only three speeds, so it takes the speed nearest to the line: it switches to medium halfway up the first rise (between the
+first and second dot) and to high halfway up the second rise (between the second and third dot). A room further from the target than the
+third dot gets high. The defaults are 0.5, 1.5 and 2.5 °C, which switch to medium at 1.0 °C and to high at 2.0 °C from the target.
+Heating or cooling always starts on low, because it only starts once the room is 0.5 °C from the target.
 
-In Fan mode with the speed on Auto the distance is zero, so the fan runs on low. The settings are saved in the hub and survive updates.
-The curve is a set of steps, with no smoothing: a room that sits right on one of the distances can make the speed change back and forth.
+In Fan mode with the speed on Auto the distance is zero, so the fan runs on low. The curve is saved in the hub and survives updates.
+It decides in steps, with no smoothing: a room that sits right on a switch point can make the speed change back and forth.
 
 ## Temperature source
 

@@ -29,8 +29,9 @@ static void load(int i) {
   key(k, 'o', i); f.on = mp.getBool(k, false);
   key(k, 'd', i); f.mode = mp.getUChar(k, 0) & 3;
   key(k, 'f', i); f.fan = mp.getUChar(k, 0) & 3;
-  key(k, 'a', i); f.fanMed = constrain(mp.getFloat(k, FAN_MED_DEFAULT), FAN_CURVE_STEP, FAN_CURVE_MAX - FAN_CURVE_STEP);
-  key(k, 'b', i); f.fanHigh = constrain(mp.getFloat(k, FAN_HIGH_DEFAULT), f.fanMed + FAN_CURVE_STEP, FAN_CURVE_MAX);
+  key(k, 'v', i); f.fanX[0] = constrain(mp.getFloat(k, FAN_X0_DEFAULT), 0.0f, FAN_CURVE_MAX - 2 * FAN_CURVE_GAP);
+  key(k, 'w', i); f.fanX[1] = constrain(mp.getFloat(k, FAN_X1_DEFAULT), f.fanX[0] + FAN_CURVE_GAP, FAN_CURVE_MAX - FAN_CURVE_GAP);
+  key(k, 'x', i); f.fanX[2] = constrain(mp.getFloat(k, FAN_X2_DEFAULT), f.fanX[1] + FAN_CURVE_GAP, FAN_CURVE_MAX);
   key(k, 'c', i); f.calOffset = constrain(mp.getFloat(k, 0.0f), -5.0f, 5.0f);
   key(k, 'k', i); f.hasKey = mp.getBytes(k, f.key, 16) == 16;
   if (!f.hasKey) memset(f.key, 0, 16);
@@ -53,8 +54,9 @@ static void save(int i) {
   key(k, 'o', i); mp.putBool(k, f.on);
   key(k, 'd', i); mp.putUChar(k, f.mode);
   key(k, 'f', i); mp.putUChar(k, f.fan);
-  key(k, 'a', i); mp.putFloat(k, f.fanMed);
-  key(k, 'b', i); mp.putFloat(k, f.fanHigh);
+  key(k, 'v', i); mp.putFloat(k, f.fanX[0]);
+  key(k, 'w', i); mp.putFloat(k, f.fanX[1]);
+  key(k, 'x', i); mp.putFloat(k, f.fanX[2]);
   key(k, 'c', i); mp.putFloat(k, f.calOffset);
   key(k, 'k', i); mp.putBytes(k, f.key, 16);
   key(k, 'r', i); mp.putUChar(k, (f.relMirror ? 1 : 0) | (f.relLock ? 4 : 0));

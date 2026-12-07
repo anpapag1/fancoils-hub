@@ -22,8 +22,7 @@ struct Fancoil {
   uint8_t mode;  // 0 heat, 1 cool, 2 fan, 3 auto
   uint8_t fan;   // 0 auto, 1 low, 2 med, 3 high
   // per-fancoil options (More screen)
-  float fanMed;      // fan curve (fan speed on Auto): medium from this many degrees away from the setpoint ...
-  float fanHigh;     // ... and high from this many (always at least FAN_CURVE_STEP above fanMed); below fanMed it runs on low
+  float fanX[3];     // fan curve (fan speed on Auto): how far from the setpoint (degrees) the curve leaves low, reaches medium and reaches high
   float calOffset;  // added to the measured temperature (shown and used for control)
   bool relMirror;    // copy on/mode/target/fan from the other fancoil
   bool relLock;      // ignore the controls while the fancoil is off
@@ -40,10 +39,12 @@ struct Fancoil {
 };
 
 extern Fancoil fc[N_FC];
-#define FAN_CURVE_STEP 0.5f    // the fan curve thresholds move in these steps ...
-#define FAN_CURVE_MAX 5.0f     // ... and fanHigh can be at most this far from the setpoint
-#define FAN_MED_DEFAULT 1.0f
-#define FAN_HIGH_DEFAULT 2.0f
+#define FAN_CURVE_STEP 0.1f    // the fan curve points move in these steps ...
+#define FAN_CURVE_GAP 0.3f     // ... stay at least this far apart ...
+#define FAN_CURVE_MAX 6.0f     // ... and fanX[2] can be at most this far from the setpoint
+#define FAN_X0_DEFAULT 0.5f    // defaults: the fan switches to medium 1.0 and to high 2.0 degrees from the setpoint
+#define FAN_X1_DEFAULT 1.5f
+#define FAN_X2_DEFAULT 2.5f
 
 extern bool g_localAuto;   // "Local automations": false = schedules are off (the thermostats and their auto mode keep working)
 extern char g_broker[40];  // MQTT "host:port"

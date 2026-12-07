@@ -11,10 +11,11 @@ static uint32_t rev = 0;
 uint32_t thermo_rev() { return rev; }
 const char *thermo_status(int i) { return status[i] ? status[i] : "Off"; }
 
-// Fan speed on Auto follows the fan curve of the fancoil: low closer than fanMed to the setpoint, medium from fanMed, high from fanHigh.
+// Fan speed on Auto follows the fan curve of the fancoil: a line that is low up to fanX[0], rises to medium at fanX[1] and to high
+// at fanX[2], then stays high. The fan has three speeds, so it takes the one nearest to the line: the switches sit halfway up each rise.
 static uint8_t pickFan(const Fancoil &f, float err) {
   if (f.fan != 0) return f.fan;  // a fixed speed was chosen
-  return err < f.fanMed ? 1 : err < f.fanHigh ? 2 : 3;
+  return err < (f.fanX[0] + f.fanX[1]) / 2 ? 1 : err < (f.fanX[1] + f.fanX[2]) / 2 ? 2 : 3;
 }
 
 static void evaluate(int i) {
