@@ -5,6 +5,7 @@
 constexpr int PIN_LED[3] = {4, 16, 17};  // R, G, B (active LOW)
 constexpr int PIN_LDR = 34;              // light sensor, analog 0..4095
 constexpr int PIN_BL = 21;               // backlight (PWM via ledc channel 0)
+constexpr int PIN_BOOT = 0;              // BOOT button, active low
 
 inline void hw_init() {
   for (int k = 0; k < 3; k++) {  // LED off; PWM on ledc channels 1..3 (0 is the backlight), active LOW so the duty is inverted

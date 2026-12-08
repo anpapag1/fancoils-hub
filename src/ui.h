@@ -9,6 +9,7 @@ void ui_dump_palettes();
 void ui_open_colors();
 bool ui_touch_keeps_press(int x, int y);  // touch hook: does the widget under this point want the press to continue while dragged (sliders, colour picker, dots, drag handles)
 bool ui_activity(bool pressed);  // touch poll hook: true = swallow this press (it only woke the screen)
+void ui_screen_toggle();           // BOOT button: screen off, or back on
 void ui_power_tick();            // call every loop: dim / backlight off after inactivity
 void ui_set_power(int dimS, int level, int offS);  // dev helper
 int ui_power_state();                              // 0 active, 1 dim, 2 backlight off

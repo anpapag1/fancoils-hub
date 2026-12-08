@@ -123,7 +123,10 @@ their time and days: Heat becomes On with the fan coil's target and fan speed at
 ## Display
 
 Theme (light or dark), brightness, dimming after inactivity (never, 30 s, 1 min or 5 min) and backlight off after inactivity
-(never, 1, 5 or 15 min). The first touch after the backlight went off only wakes the screen. The boot logo follows the theme.
+(never, 1, 5 or 15 min). Whenever the backlight goes off the display returns to Home, so it wakes up there. The first touch after
+the backlight went off only wakes the screen. The **BOOT** button on the back of the
+board turns the screen off at once and back on with the next press; a touch wakes it too, and the timers start over. The boot logo
+follows the theme.
 
 ## Fail-safe
 

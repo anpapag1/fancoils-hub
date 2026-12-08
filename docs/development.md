@@ -48,6 +48,7 @@ Opening the serial port resets the board, so a session that needs a known screen
 | `M1`, `M0` | Live mirror on, off |
 | `m l`, `m d` | Switch theme to light, dark |
 | `g` | Wi-Fi and display state |
+| `B` | Press the BOOT button (screen off / on) |
 | `N` | Network self-test |
 | `F slot [temp rssi]` | Fake a node report, or print the model |
 | `X slot temp` | Fake a Home Assistant temperature |

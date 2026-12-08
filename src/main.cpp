@@ -147,6 +147,7 @@ void setup() {
   tft.setRotation(1);       // landscape 320x240
   splash();                 // the panel is black-filled and drawn before the light comes on
   hw_init();                // backlight on
+  pinMode(PIN_BOOT, INPUT_PULLUP);
   uint32_t splashAt = millis();
 
   SPI.begin(TOUCH_CLK, TOUCH_MISO, TOUCH_MOSI, TOUCH_CS);  // global SPI = VSPI; display uses HSPI
@@ -216,6 +217,9 @@ static void runCmd(const char *c) {
     ui_dump_palettes();
   } else if (c[0] == 'o') {  // open the colour editor (hidden from the UI)
     ui_open_colors();
+  } else if (c[0] == 'B') {  // dev: press the BOOT button
+    ui_screen_toggle();
+    Serial.printf("POWER state=%d\n", ui_power_state());
   } else if (c[0] == 'g') {  // display power + Wi-Fi diagnostics
     Serial.printf("POWER state=%d duty=%d\n", ui_power_state(), (int)ledcRead(0));
     ui_dump_power();
@@ -278,6 +282,17 @@ static void runCmd(const char *c) {
   }
 }
 
+// The BOOT button (GPIO0, active low) turns the screen off and on. A touch also wakes it.
+static void pollBootButton() {
+  static bool was = false;
+  static uint32_t at = 0;
+  bool now = digitalRead(PIN_BOOT) == LOW;
+  if (now == was || millis() - at < 40) return;  // 40 ms debounce
+  at = millis();
+  was = now;
+  if (now) ui_screen_toggle();
+}
+
 static void pollSerial() {
   static char buf[128]; static int n = 0;
   while (Serial.available()) {
@@ -297,6 +312,7 @@ void loop() {
     g_cap = false;
   }
   lv_timer_handler();
+  pollBootButton();
   ui_power_tick();
   wifi_tick();
   model_tick();

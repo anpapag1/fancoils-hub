@@ -731,13 +731,21 @@ bool ui_activity(bool pressed) {  // called on every touch poll; true = swallow 
   }
   return swallow;
 }
+static void screenOff() {  // backlight off, and the next wake-up starts on Home
+  psState = PS_OFF;
+  hw_backlight(0);
+  if (lv_screen_active() != scrHome) go(scrHome, false);
+}
 void ui_power_tick() {
   uint32_t idle = millis() - lastActivity;
   if (offAfterS && idle >= (uint32_t)offAfterS * 1000UL) {
-    if (psState != PS_OFF) { psState = PS_OFF; hw_backlight(0); }
+    if (psState != PS_OFF) screenOff();
   } else if (dimAfterS && idle >= (uint32_t)dimAfterS * 1000UL) {
     if (psState == PS_ACTIVE) { psState = PS_DIM; hw_backlight(pwmFor(min(dimLevel, brightness))); }
   }
+}
+void ui_screen_toggle() {  // the BOOT button: backlight off now (it stays off until the next touch or press), or back on
+  if (psState == PS_OFF) wakeNow(); else screenOff();
 }
 void ui_set_power(int dimS, int level, int offS) {  // serial/dev helper
   dimAfterS = dimS; dimLevel = level; offAfterS = offS;
